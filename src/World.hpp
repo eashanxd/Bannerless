@@ -33,11 +33,23 @@ struct ChunkHash
 class World
 {
 public:
+    struct Stats
+    {
+        std::size_t loaded{};
+        std::size_t visible{};
+        std::size_t draws{};
+
+        sf::Vector2i tile;
+        ChunkPosition chunk;
+        TileType terrain{};
+    };
+
     explicit World(std::uint32_t seed);
 
     void update(sf::Vector2f playerPosition);
 
-    void draw(sf::RenderWindow &window) const;
+    Stats draw(sf::RenderWindow& window,
+           sf::Vector2f player) const;
 
 private:
     static constexpr int TILE_SIZE = 16;

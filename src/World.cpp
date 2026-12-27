@@ -1,5 +1,6 @@
 #include "World.hpp"
 #include <random>
+#include <cmath>
 
 World::World(std::uint32_t seed)
     : terrainTexture("assets/tilesets/terrain.png"), terrainGenerator(seed)
@@ -69,8 +70,35 @@ World::RenderChunk::RenderChunk(
     }
 }
 
-void World::draw(sf::RenderWindow& window) const
+World::Stats World::draw(sf::RenderWindow& window,
+                         sf::Vector2f player) const
 {
+    Stats stats{};
+
+    stats.loaded = chunks.size();
+
+    constexpr float pixels = TILE_SIZE * TILE_SCALE;
+
+    stats.tile = {
+        static_cast<int>(std::floor(player.x / pixels)),
+        static_cast<int>(std::floor(player.y / pixels))
+    };
+
+    stats.chunk = {
+        static_cast<int>(std::floor(player.x / CHUNK_PIXELS)),
+        static_cast<int>(std::floor(player.y / CHUNK_PIXELS))
+    };
+
+    const auto& data = chunks.at(stats.chunk).data;
+
+    const int localX =
+        stats.tile.x - stats.chunk.x * Chunk::SIZE;
+
+    const int localY =
+        stats.tile.y - stats.chunk.y * Chunk::SIZE;
+
+    stats.terrain = data.getTile(localX, localY).getType();
+
     const auto& view = window.getView();
 
     const sf::FloatRect visible(
@@ -92,9 +120,15 @@ void World::draw(sf::RenderWindow& window) const
 
         if (visible.findIntersection(bounds))
         {
+            ++stats.visible;
+
             window.draw(chunk.mesh, states);
+
+            ++stats.draws;
         }
     }
+
+    return stats;
 }
 
 void World::update(sf::Vector2f playerPosition)
