@@ -12,5 +12,6 @@ TileType Tile::getType() const
 
 bool Tile::isWalkable() const
 {
-    return true;
+    return type != TileType::DeepWater && type != TileType::LilyPad &&
+           type != TileType::FloatingLeaves;
 }

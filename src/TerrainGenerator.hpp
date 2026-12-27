@@ -16,6 +16,7 @@ public:
 
 private:
     std::optional<VegetationType> candidate(int x, int y, TileType terrain) const;
+    std::optional<TileType> pondTile(int x, int y) const;
     std::uint32_t seed;
 
     float randomValue(int x, int y) const;

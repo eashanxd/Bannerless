@@ -18,6 +18,10 @@ enum class TileType
     CrackedStone,
     MossyStone,
     Sand,
+    ShallowWater,
+    DeepWater,
+    LilyPad,
+    FloatingLeaves,
 };
 
 class Tile

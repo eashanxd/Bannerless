@@ -158,7 +158,11 @@ int main()
                 "Gravel",
                 "Cracked Stone",
                 "Mossy Stone",
-                "Sand"};
+                "Sand",
+                "Shallow water",
+                "Deep water",
+                "Lily pad",
+                "Floating leaves"};
 
             const auto p = player.getPosition();
 

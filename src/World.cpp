@@ -221,6 +221,24 @@ bool World::hasBushCover(sf::Vector2f feet) const
 Motion World::resolve(sf::FloatRect feet, sf::Vector2f delta) const
 {
     std::vector<sf::FloatRect> nearby;
+    // Sweep only the tiles touched by this step, including diagonal movement.
+    const auto tileIndex = [](float p) {
+        return static_cast<int>(std::floor(p / TILE_PIXELS));
+    };
+    const auto start = feet.position;
+    const auto end = start + delta;
+    const int right = tileIndex(std::max(start.x, end.x) + feet.size.x);
+    const int bottom = tileIndex(std::max(start.y, end.y) + feet.size.y);
+    for (int y = tileIndex(std::min(start.y, end.y)); y <= bottom; ++y) {
+        for (int x = tileIndex(std::min(start.x, end.x)); x <= right; ++x) {
+            const int lx = (x % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
+            const int ly = (y % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
+            const auto chunk = chunks.find({(x-lx)/Chunk::SIZE, (y-ly)/Chunk::SIZE});
+            if (chunk != chunks.end() && !chunk->second.data.getTile(lx, ly).isWalkable())
+                nearby.emplace_back(sf::Vector2f{x*TILE_PIXELS, y*TILE_PIXELS},
+                                    sf::Vector2f{TILE_PIXELS, TILE_PIXELS});
+        }
+    }
     for (const auto& item : chunks) {
         for (const auto& plant : item.second.data.getVegetation()) {
             // Width, height and bottom padding in source sprite pixels.
