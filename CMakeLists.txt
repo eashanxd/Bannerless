@@ -27,7 +27,7 @@ add_executable(MyGame
     src/Chunk.cpp
     src/TerrainGenerator.cpp
     src/Vegetation.cpp
-    src/DayNightCycle.cpp
+    src/Animal.cpp
 )
 
 target_link_libraries(MyGame PRIVATE SFML::Graphics)

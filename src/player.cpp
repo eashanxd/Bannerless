@@ -27,7 +27,7 @@ void Player::animate(float dt)
         walkTime = 0.f;
     } else if (moved) {
         // Track a normalized cycle so switching speeds preserves the stride.
-        walkTime = std::fmod(walkTime + dt / (running ? 0.28f : 0.44f), 1.f);
+        walkTime = std::fmod(walkTime + dt * (submergedPixels ? wadingFactor : 1.f) / (running ? 0.28f : 0.44f), 1.f);
         constexpr int walk[] = {1, 0, 2, 0};
         constexpr int run[] = {3, 1, 4, 2};
         const int phase = static_cast<int>(walkTime * 4.f) % 4;
@@ -35,8 +35,11 @@ void Player::animate(float dt)
     } else {
         walkTime = 0.f;
     }
-    sprite.setTextureRect({{column * 48, row * 48}, {48, 48}});
-    sprite.setPosition({ground.x, feetY() - lift});
+    // Crop above the two transparent bottom rows. Sink only the artwork,
+    // keeping the waterline at the feet and the camera on the ground.
+    const int height = submergedPixels ? 46 - submergedPixels : 48;
+    sprite.setTextureRect({{column * 48, row * 48}, {48, height}});
+    sprite.setPosition({ground.x, feetY() - lift + submergedPixels * sprite.getScale().y});
 }
 
 void Player::draw(sf::RenderWindow& window) const{
@@ -53,10 +56,12 @@ void Player::update(float deltatime, const World& world)
     if (sf::Keyboard::isKeyPressed(Key::D)) direction.x += 1.f;
 
     const float dt = std::clamp(deltatime, 0.f, 0.1f);
+
     const bool space = sf::Keyboard::isKeyPressed(Key::Space);
     if (space && !spaceHeld && jumpTime >= jumpDuration)
         jumpTime = 0.f;
     spaceHeld = space;
+    const bool jumping = jumpTime < jumpDuration;
     jumpTime = std::min(jumpDuration, jumpTime + dt);
 
     normal = {};
@@ -66,14 +71,23 @@ void Player::update(float deltatime, const World& world)
         intent = direction.normalized();
         const bool shift = sf::Keyboard::isKeyPressed(Key::LShift) ||
                            sf::Keyboard::isKeyPressed(Key::RShift);
-        const float speed = shift ? runSpeed : walkSpeed;
-        const auto motion = world.resolve(feet(), intent * speed * dt);
+        const sf::Vector2f start{ground.x, feetY()};
+        const bool overWater = Tile(world.terrainAt(start)).isWater();
+        const float speed = (shift ? runSpeed : walkSpeed) * (overWater ? wadingFactor : 1.f);
+        auto motion = world.resolve(feet(), intent * speed * dt);
+        if (!jumping)
+            blockWaterToPad(motion, start, World::TILE_PIXELS,
+                            [&](sf::Vector2f p) { return world.terrainAt(p); });
         normal = motion.normal;
         const auto before = ground;
         ground += motion.travel;
         moved = before != ground;
         running = moved && shift;
     }
+    const bool airborne = jumpTime < jumpDuration;
+    const auto surface = world.terrainAt({ground.x, feetY()});
+    submergedPixels = !airborne && Tile(surface).isWater() ? 14 : 0;
+
     hidden = !running && jumpTime >= jumpDuration &&
              world.hasBushCover({ground.x, feetY()});
     sprite.setColor(hidden ? sf::Color{255, 255, 255, 85} : sf::Color::White);

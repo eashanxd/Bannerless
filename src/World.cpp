@@ -6,6 +6,7 @@
 World::World(std::uint32_t seed)
     : terrainTexture("assets/tilesets/terrain.png"),
       vegetationTexture("assets/tilesets/vegetation.png"),
+      worldSeed(seed),
       terrainGenerator(seed)
 {
     terrainTexture.setSmooth(false);
@@ -72,7 +73,7 @@ World::RenderChunk::RenderChunk(
 World::Stats World::draw(sf::RenderWindow &window,
                          const Player& actor) const
 {
-    const auto player = actor.getPosition();
+    const sf::Vector2f player{actor.getPosition().x, actor.feetY()};
     Stats stats{};
 
     stats.loaded = chunks.size();
@@ -87,15 +88,7 @@ World::Stats World::draw(sf::RenderWindow &window,
         static_cast<int>(std::floor(player.x / CHUNK_PIXELS)),
         static_cast<int>(std::floor(player.y / CHUNK_PIXELS))};
 
-    const auto &data = chunks.at(stats.chunk).data;
-
-    const int localX =
-        stats.tile.x - stats.chunk.x * Chunk::SIZE;
-
-    const int localY =
-        stats.tile.y - stats.chunk.y * Chunk::SIZE;
-
-    stats.terrain = data.getTile(localX, localY).getType();
+    stats.terrain = terrainAt(player);
 
     const auto &view = window.getView();
 
@@ -150,16 +143,31 @@ World::Stats World::draw(sf::RenderWindow &window,
         return p.y == q.y ? p.x < q.x : p.y < q.y;
     });
 
-    // Insert the player at the correct depth, drawing it exactly once.
-    bool drawn = false;
+    // Merge the player and nearby animals into the vegetation depth order.
+    sf::Sprite bunny(rabbitTexture), deer(deerTexture);
+    struct Actor { float y; const Animal* animal; };
+    std::vector<Actor> actors{{actor.feetY(), nullptr}};
+    for (const auto& entry : chunks)
+        for (const auto& animal : entry.second.animals) {
+            const auto p = animal.position();
+            if (visible.findIntersection(sf::FloatRect({p.x-34.f,p.y-70.f},{68.f,70.f}))) {
+                actors.push_back({p.y, &animal});
+                if (animal.isDeer()) ++stats.deer; else ++stats.rabbits;
+            }
+        }
+    std::sort(actors.begin(), actors.end(), [](const Actor& a, const Actor& b) {
+        return a.y < b.y;
+    });
+    auto next = actors.begin();
+    auto drawNext = [&]() {
+        if (next->animal) next->animal->draw(window, next->animal->isDeer() ? deer : bunny);
+        else actor.draw(window);
+        ++next;
+    };
     for (const auto* plant : plants)
     {
         const auto base = plant->getPosition() * pixels;
-        if (!drawn && actor.feetY() < base.y)
-        {
-            actor.draw(window);
-            drawn = true;
-        }
+        while (next != actors.end() && next->y < base.y) drawNext();
         const int id = static_cast<int>(plant->getType());
         sprite.setTextureRect({{(id % COLUMNS) * WIDTH, (id / COLUMNS) * HEIGHT},
                                {WIDTH, HEIGHT}});
@@ -167,8 +175,16 @@ World::Stats World::draw(sf::RenderWindow &window,
         window.draw(sprite);
         ++stats.plantDraws;
     }
-    if (!drawn) actor.draw(window);
+    while (next != actors.end()) drawNext();
     return stats;
+}
+
+void World::updateWildlife(float dt, const Player& player)
+{
+    const sf::Vector2f feet{player.getPosition().x, player.feetY()};
+    for (auto& entry : chunks)
+        for (auto& animal : entry.second.animals)
+            animal.update(dt, *this, feet, player.isHidden());
 }
 
 void World::update(sf::Vector2f playerPosition)
@@ -187,7 +203,55 @@ void World::update(sf::Vector2f playerPosition)
         {
             ChunkPosition position{x, y};
 
-            chunks.try_emplace(position, x, y, terrainGenerator);
+            auto [it, added] = chunks.try_emplace(position, x, y, terrainGenerator);
+            if (!added) continue;
+
+            // Each home chunk owns its animals. Recreate the same spawn sites on reload.
+            auto& chunk = it->second;
+            std::seed_seq key{worldSeed, unsigned(x), unsigned(y), 837u};
+            std::mt19937 rng(key);
+            const unsigned count = 1 + rng() % 2;
+            for (int attempt = 0; attempt < 24 && chunk.animals.size() < count; ++attempt) {
+                const int i = 3 + rng() % (Chunk::SIZE - 6);
+                const int j = 3 + rng() % (Chunk::SIZE - 6);
+                const auto tile = chunk.data.getTile(i,j).getType();
+                if (tile != TileType::Grass && tile != TileType::Flowers &&
+                    tile != TileType::PurpleFlowers) continue;
+                const sf::Vector2f site{x * Chunk::SIZE + i + 0.5f, y * Chunk::SIZE + j + 0.5f};
+                const auto& plants = chunk.data.getVegetation();
+                if (std::any_of(plants.begin(), plants.end(), [&](const auto& plant) {
+                    return (plant.getPosition() - site).lengthSquared() < 2.f;
+                })) continue;
+                const auto spawn = site * TILE_PIXELS;
+                if (!chunk.animals.empty() &&
+                    (chunk.animals.front().position() - spawn).lengthSquared() < 96.f*96.f) continue;
+                chunk.animals.emplace_back(spawn, rng(), Animal::Species::Rabbit);
+            }
+
+            // A pair shares a small grazing area. Keep rabbit spawns independent.
+            const bool starter = x == 0 && y == 0;
+            if (!starter && rng() % 4 != 0) continue;
+            std::optional<sf::Vector2f> first;
+            for (int attempt = 0; attempt < 80; ++attempt) {
+                const int i = 3 + rng() % (Chunk::SIZE - 6);
+                const int j = 3 + rng() % (Chunk::SIZE - 6);
+                const auto tile = chunk.data.getTile(i,j).getType();
+                if (tile != TileType::Grass && tile != TileType::DryGrass &&
+                    tile != TileType::Flowers && tile != TileType::PurpleFlowers) continue;
+                const sf::Vector2f site{x * Chunk::SIZE + i + 0.5f, y * Chunk::SIZE + j + 0.5f};
+                const auto spawn = site * TILE_PIXELS;
+                if (first && (*first - spawn).lengthSquared() > 192.f * 192.f) continue;
+                const auto& plants = chunk.data.getVegetation();
+                if (std::any_of(plants.begin(), plants.end(), [&](const auto& plant) {
+                    return (plant.getPosition() - site).lengthSquared() < 2.f;
+                })) continue;
+                if (std::any_of(chunk.animals.begin(), chunk.animals.end(), [&](const auto& a) {
+                    return (a.position() - spawn).lengthSquared() < 80.f * 80.f;
+                })) continue;
+                chunk.animals.emplace_back(spawn, rng(), Animal::Species::Deer);
+                if (first) break;
+                first = spawn;
+            }
         }
     }
 
@@ -208,6 +272,17 @@ void World::update(sf::Vector2f playerPosition)
     }
 }
 
+TileType World::terrainAt(sf::Vector2f point) const
+{
+    const int x = static_cast<int>(std::floor(point.x / TILE_PIXELS));
+    const int y = static_cast<int>(std::floor(point.y / TILE_PIXELS));
+    const int lx = (x % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
+    const int ly = (y % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
+    const auto chunk = chunks.find({(x-lx)/Chunk::SIZE, (y-ly)/Chunk::SIZE});
+    if (chunk == chunks.end()) return terrainGenerator.getTileType(x, y);
+    return chunk->second.data.getTile(lx, ly).getType();
+}
+
 bool World::hasBushCover(sf::Vector2f feet) const
 {
     const auto point = feet / TILE_PIXELS;
@@ -221,24 +296,6 @@ bool World::hasBushCover(sf::Vector2f feet) const
 Motion World::resolve(sf::FloatRect feet, sf::Vector2f delta) const
 {
     std::vector<sf::FloatRect> nearby;
-    // Sweep only the tiles touched by this step, including diagonal movement.
-    const auto tileIndex = [](float p) {
-        return static_cast<int>(std::floor(p / TILE_PIXELS));
-    };
-    const auto start = feet.position;
-    const auto end = start + delta;
-    const int right = tileIndex(std::max(start.x, end.x) + feet.size.x);
-    const int bottom = tileIndex(std::max(start.y, end.y) + feet.size.y);
-    for (int y = tileIndex(std::min(start.y, end.y)); y <= bottom; ++y) {
-        for (int x = tileIndex(std::min(start.x, end.x)); x <= right; ++x) {
-            const int lx = (x % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
-            const int ly = (y % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
-            const auto chunk = chunks.find({(x-lx)/Chunk::SIZE, (y-ly)/Chunk::SIZE});
-            if (chunk != chunks.end() && !chunk->second.data.getTile(lx, ly).isWalkable())
-                nearby.emplace_back(sf::Vector2f{x*TILE_PIXELS, y*TILE_PIXELS},
-                                    sf::Vector2f{TILE_PIXELS, TILE_PIXELS});
-        }
-    }
     for (const auto& item : chunks) {
         for (const auto& plant : item.second.data.getVegetation()) {
             // Width, height and bottom padding in source sprite pixels.

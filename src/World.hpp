@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "Chunk.hpp"
+#include "Animal.hpp"
 #include "Collision.hpp"
 #include "TerrainGenerator.hpp"
 
@@ -42,6 +43,7 @@ public:
         std::size_t visible{};
         std::size_t terrainDraws{};
         std::size_t plantDraws{};
+        std::size_t rabbits{}, deer{};
 
         sf::Vector2i tile;
         ChunkPosition chunk;
@@ -51,7 +53,9 @@ public:
     explicit World(std::uint32_t seed);
 
     void update(sf::Vector2f playerPosition);
+    void updateWildlife(float dt, const Player& player);
 
+    TileType terrainAt(sf::Vector2f point) const;
     bool hasBushCover(sf::Vector2f feet) const;
     Motion resolve(sf::FloatRect feet, sf::Vector2f delta) const;
     Stats draw(sf::RenderWindow& window,
@@ -73,10 +77,14 @@ private:
 
     sf::Texture terrainTexture;
     sf::Texture vegetationTexture;
+    sf::Texture rabbitTexture{"assets/sprites/rabbit.png"};
+    sf::Texture deerTexture{"assets/sprites/deer.png"};
+    std::uint32_t worldSeed;
 
     struct RenderChunk
     {
         Chunk data;
+        std::vector<Animal> animals;
 
         sf::VertexArray mesh{
             sf::PrimitiveType::Triangles};

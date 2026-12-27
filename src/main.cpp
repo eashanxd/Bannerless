@@ -99,6 +99,7 @@ int main()
         player.update(deltatime, world);
 
         world.update(player.getPosition());
+        world.updateWildlife(deltatime, player);
 
         camera.setCenter(player.getPosition());
         window.setView(camera);
@@ -159,7 +160,7 @@ int main()
                 "Cracked Stone",
                 "Mossy Stone",
                 "Sand",
-                "Shallow water",
+                "Unused",
                 "Deep water",
                 "Lily pad",
                 "Floating leaves"};
@@ -177,7 +178,7 @@ int main()
                 << "Chunk " << stats.chunk.x
                 << ", " << stats.chunk.y << "\n"
                 << "Loaded " << stats.loaded
-                << "   Visible " << stats.visible << "\n"
+                << "   Visible " << stats.visible << " R " << stats.rabbits << " Deer " << stats.deer << "\n"
                 << "Draws: ground " << stats.terrainDraws << " plants " << stats.plantDraws << "\n"
                 << "Seed " << WORLD_SEED << "   " << "\n"
                 << names[static_cast<int>(stats.terrain)] << "\n"

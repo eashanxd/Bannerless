@@ -18,8 +18,7 @@ enum class TileType
     CrackedStone,
     MossyStone,
     Sand,
-    ShallowWater,
-    DeepWater,
+    DeepWater = 17, // Skip the unused texture at index 16.
     LilyPad,
     FloatingLeaves,
 };
@@ -30,7 +29,7 @@ public:
     explicit Tile(TileType type = TileType::Grass);
 
     [[nodiscard]] TileType getType() const;
-    [[nodiscard]] bool isWalkable() const;
+    [[nodiscard]] bool isWater() const;
 
 private:
     TileType type;

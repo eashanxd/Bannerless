@@ -1,4 +1,5 @@
 #pragma once
+#include "Tile.hpp"
 #include <SFML/Graphics/Rect.hpp>
 #include <algorithm>
 #include <cmath>
@@ -53,4 +54,45 @@ inline Motion slide(sf::FloatRect feet, sf::Vector2f delta,
         if (hit.y) delta.y = 0;
     }
     return result;
+}
+
+// The fastest frame travels 36 px, less than one 48 px tile per axis.
+// Test the two possible boundary crossings in order, even on diagonals.
+template<class Lookup>
+void blockWaterToPad(Motion& motion, sf::Vector2f start, float size, Lookup terrain)
+{
+    const auto end = start + motion.travel;
+    auto crossing = [size](float from, float to) {
+        const float a = std::floor(from / size), b = std::floor(to / size);
+        if (a == b) return 2.f;
+        return (std::max(a, b) * size - from) / (to - from);
+    };
+    const float tx = crossing(start.x, end.x);
+    const float ty = crossing(start.y, end.y);
+    if (tx > 1 && ty > 1) return;
+    auto point = start;
+    auto step = [&](bool horizontal, float t) {
+        if (t > 1) return;
+        auto next = point;
+        if (horizontal) next.x = end.x;
+        else next.y = end.y;
+        if (Tile(terrain(point)).isWater() && terrain(next) == TileType::LilyPad) {
+            float& travel = horizontal ? motion.travel.x : motion.travel.y;
+            float& normal = horizontal ? motion.normal.x : motion.normal.y;
+            normal = travel > 0 ? -1.f : 1.f;
+            travel = std::copysign(std::max(0.f, std::abs(travel) * t - 0.01f), travel);
+        } else {
+            point = next;
+        }
+    };
+    if (tx == ty) {
+        // An exact corner crossing has no intervening tile.
+        if (Tile(terrain(start)).isWater() && terrain(end) == TileType::LilyPad) {
+            motion.travel *= std::max(0.f, tx - 0.001f);
+            motion.normal = {end.x > start.x ? -1.f : 1.f, end.y > start.y ? -1.f : 1.f};
+        }
+        return;
+    }
+    step(tx < ty, std::min(tx, ty));
+    step(tx > ty, std::max(tx, ty));
 }

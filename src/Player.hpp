@@ -27,6 +27,8 @@ private:
     sf::Sprite sprite{texture};
     float walkTime{};
     sf::Vector2f intent{0.f, 1.f}, normal{};
+    static constexpr float wadingFactor = 0.70f;
+    int submergedPixels{};
     bool hidden{};
     bool moved{};
     sf::Vector2f ground{400.f, 300.f};

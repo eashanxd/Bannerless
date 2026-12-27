@@ -56,18 +56,16 @@ float TerrainGenerator::noise(float x, float y) const
     return lerp(top, bottom, sy);
 }
 
-// Use world coordinates so ponds can cross chunk boundaries. Each 24-tile
-// cell leaves room for the whole pond, including a one-tile sandy bank.
+// One pond per 41x41 world tiles = 6.57 chunks of 16x16 tiles.
+// Leave room for the whole bank, but vary each centre independently.
 std::optional<TileType> TerrainGenerator::pondTile(int x, int y) const
 {
-    const int cx = static_cast<int>(std::floor((x - 4.0) / 24.0));
-    const int cy = static_cast<int>(std::floor(y / 24.0));
+    constexpr int spacing = 41;
+    const int cx = static_cast<int>(std::floor(double(x) / spacing));
+    const int cy = static_cast<int>(std::floor(double(y) / spacing));
     const bool starter = cx == 0 && cy == 0;
-    if (!starter && randomValue(cx + 3100, cy) > 0.55f)
-        return std::nullopt;
-
-    const int centerX = starter ? 16 : cx * 24 + 13 + int(6 * randomValue(cx + 3200, cy));
-    const int centerY = starter ? 10 : cy * 24 + 9 + int(6 * randomValue(cx + 3300, cy));
+    const int centerX = starter ? 16 : cx * spacing + 10 + int(20 * randomValue(cx + 3200, cy));
+    const int centerY = starter ? 10 : cy * spacing + 10 + int(20 * randomValue(cx + 3300, cy));
     if (std::abs(x - centerX) > 7 || std::abs(y - centerY) > 7)
         return std::nullopt;
 
@@ -79,13 +77,14 @@ std::optional<TileType> TerrainGenerator::pondTile(int x, int y) const
         const float ripple = noise(u * 0.37f + 400.f, v * 0.37f) - 0.5f;
         return dx*dx + dy*dy < 1.f + 0.5f * ripple;
     };
-    const bool inside = wet(x, y);
-    for (int dy = -1; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx)
-            if ((dx || dy) && wet(x + dx, y + dy) != inside)
-                return inside ? TileType::ShallowWater : TileType::Sand;
-
-    if (!inside) return std::nullopt;
+    // Only dry neighbours become sand. Pads may now touch the bank.
+    if (!wet(x, y)) {
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if ((dx || dy) && wet(x + dx, y + dy))
+                    return TileType::Sand;
+        return std::nullopt;
+    }
     const float detail = randomValue(x + 3600, y);
     if (detail < 0.08f) return TileType::LilyPad;
     if (detail < 0.14f) return TileType::FloatingLeaves;
@@ -136,8 +135,10 @@ TileType TerrainGenerator::getTileType(int x, int y) const
         return TileType::RockyDirt;
     }
 
-    // Forests
-    if (moisture > 0.65f)
+    // Broad woodland patches with smaller variations along their edges.
+    const float woodland = 0.78f * noise(x / 52.f + 731.f, y / 52.f - 197.f)
+                         + 0.22f * moisture;
+    if (woodland > 0.67f)
     {
         if (decoration < 0.15f)
             return TileType::Moss;
@@ -174,7 +175,7 @@ TerrainGenerator::candidate(
     switch (terrain)
     {
         case TileType::Grass:
-            if (chance < 0.03f)
+            if (chance < 0.002f)
             {
                 if (variety < 0.7f)
                     return VegetationType::Oak;
@@ -184,7 +185,7 @@ TerrainGenerator::candidate(
             break;
 
         case TileType::ForestGrass:
-            if (chance < 0.15f)
+            if (chance < 0.17f)
             {
                 if (variety < 0.4f)
                     return VegetationType::Oak;
@@ -208,7 +209,7 @@ TerrainGenerator::candidate(
 
         case TileType::DryGrass:
         case TileType::Mud:
-            if (chance < 0.03f)
+            if (chance < 0.002f)
                 return VegetationType::DeadTree;
             break;
 
