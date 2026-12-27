@@ -7,54 +7,92 @@ World::World(std::uint32_t seed)
     terrainTexture.setSmooth(false);
 }
 
+World::RenderChunk::RenderChunk(
+    int x,
+    int y,
+    const TerrainGenerator& generator
+)
+    : data(x, y, generator)
+{
+    constexpr float s = TILE_SIZE * TILE_SCALE;
+    constexpr float t = TILE_SIZE;
+
+    mesh.resize(Chunk::SIZE * Chunk::SIZE * 6);
+
+    for (int j = 0; j < Chunk::SIZE; ++j)
+    {
+        for (int i = 0; i < Chunk::SIZE; ++i)
+        {
+            const int id =
+                static_cast<int>(data.getTile(i, j).getType());
+
+            // Texture coordinates
+            const float u = (id % TILESET_COLUMNS) * t;
+            const float v = (id / TILESET_COLUMNS) * t;
+
+            // World coordinates
+            const float left = (x * Chunk::SIZE + i) * s;
+            const float top = (y * Chunk::SIZE + j) * s;
+
+            // Starting vertex index
+            const auto k = 6 * (j * Chunk::SIZE + i);
+
+            // First triangle
+            mesh[k] = {
+                {left, top},
+                sf::Color::White,
+                {u, v}
+            };
+
+            mesh[k + 1] = {
+                {left + s, top},
+                sf::Color::White,
+                {u + t, v}
+            };
+
+            mesh[k + 2] = {
+                {left, top + s},
+                sf::Color::White,
+                {u, v + t}
+            };
+
+            // Second triangle
+            mesh[k + 3] = mesh[k + 2];
+            mesh[k + 4] = mesh[k + 1];
+
+            mesh[k + 5] = {
+                {left + s, top + s},
+                sf::Color::White,
+                {u + t, v + t}
+            };
+        }
+    }
+}
+
 void World::draw(sf::RenderWindow& window) const
 {
-    sf::Sprite sprite(terrainTexture);
+    const auto& view = window.getView();
 
-    sprite.setScale({
-        static_cast<float>(TILE_SCALE),
-        static_cast<float>(TILE_SCALE)
-    });
+    const sf::FloatRect visible(
+        view.getCenter() - view.getSize() / 2.f,
+        view.getSize()
+    );
 
-    for (const auto& [position, chunk] : chunks)
+    sf::RenderStates states;
+    states.texture = &terrainTexture;
+
+    constexpr float size = CHUNK_PIXELS;
+
+    for (const auto& [pos, chunk] : chunks)
     {
-        for (int y = 0; y < Chunk::SIZE; ++y)
+        const sf::FloatRect bounds(
+            {pos.x * size, pos.y * size},
+            {size, size}
+        );
+
+        if (visible.findIntersection(bounds))
         {
-            for (int x = 0; x < Chunk::SIZE; ++x)
-            {
-                const Tile& tile = chunk.getTile(x, y);
-
-                const int id =
-                    static_cast<int>(tile.getType());
-
-                const int textureX =
-                    (id % TILESET_COLUMNS) * TILE_SIZE;
-
-                const int textureY =
-                    (id / TILESET_COLUMNS) * TILE_SIZE;
-
-                sprite.setTextureRect(
-                    sf::IntRect(
-                        {textureX, textureY},
-                        {TILE_SIZE, TILE_SIZE}
-                    )
-                );
-
-                const int worldX =
-                    position.x * CHUNK_PIXELS
-                    + x * TILE_SIZE * TILE_SCALE;
-
-                const int worldY =
-                    position.y * CHUNK_PIXELS
-                    + y * TILE_SIZE * TILE_SCALE;
-
-                sprite.setPosition({
-                    static_cast<float>(worldX),
-                    static_cast<float>(worldY)
-                });
-
-                window.draw(sprite);
-            }
+            window.draw(chunk.mesh, states);
         }
     }
 }

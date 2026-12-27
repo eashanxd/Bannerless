@@ -13,7 +13,7 @@ struct ChunkPosition
     int x;
     int y;
 
-    bool operator==(const ChunkPosition& other) const
+    bool operator==(const ChunkPosition &other) const
     {
         return x == other.x && y == other.y;
     }
@@ -21,7 +21,7 @@ struct ChunkPosition
 
 struct ChunkHash
 {
-    std::size_t operator()(const ChunkPosition& pos) const
+    std::size_t operator()(const ChunkPosition &pos) const
     {
         std::size_t h1 = std::hash<int>{}(pos.x);
         std::size_t h2 = std::hash<int>{}(pos.y);
@@ -37,7 +37,7 @@ public:
 
     void update(sf::Vector2f playerPosition);
 
-    void draw(sf::RenderWindow& window) const;
+    void draw(sf::RenderWindow &window) const;
 
 private:
     static constexpr int TILE_SIZE = 16;
@@ -51,6 +51,17 @@ private:
 
     sf::Texture terrainTexture;
 
-    std::unordered_map<ChunkPosition, Chunk, ChunkHash> chunks;
+    struct RenderChunk
+    {
+        Chunk data;
+
+        sf::VertexArray mesh{
+            sf::PrimitiveType::Triangles};
+
+        RenderChunk(int x, int y,
+                    const TerrainGenerator &generator);
+    };
+
+    std::unordered_map<ChunkPosition, RenderChunk, ChunkHash> chunks;
     TerrainGenerator terrainGenerator;
 };
