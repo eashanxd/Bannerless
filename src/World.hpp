@@ -52,6 +52,7 @@ public:
 
     void update(sf::Vector2f playerPosition);
 
+    bool hasBushCover(sf::Vector2f feet) const;
     Motion resolve(sf::FloatRect feet, sf::Vector2f delta) const;
     Stats draw(sf::RenderWindow& window,
            const Player& actor) const;

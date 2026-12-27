@@ -208,6 +208,16 @@ void World::update(sf::Vector2f playerPosition)
     }
 }
 
+bool World::hasBushCover(sf::Vector2f feet) const
+{
+    const auto point = feet / TILE_PIXELS;
+    // A bush can extend into the next chunk.
+    for (const auto& entry : chunks)
+        for (const auto& plant : entry.second.data.getVegetation())
+            if (plant.covers(point)) return true;
+    return false;
+}
+
 Motion World::resolve(sf::FloatRect feet, sf::Vector2f delta) const
 {
     std::vector<sf::FloatRect> nearby;

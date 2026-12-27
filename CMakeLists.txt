@@ -20,12 +20,14 @@ FetchContent_MakeAvailable(SFML)
 
 add_executable(MyGame
     src/main.cpp
+    src/DayNightCycle.cpp
     src/player.cpp
     src/Tile.cpp
     src/World.cpp
     src/Chunk.cpp
     src/TerrainGenerator.cpp
     src/Vegetation.cpp
+    src/DayNightCycle.cpp
 )
 
 target_link_libraries(MyGame PRIVATE SFML::Graphics)

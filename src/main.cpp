@@ -1,5 +1,6 @@
 #include <SFML/Graphics.hpp>
 
+#include "DayNightCycle.hpp"
 #include "Player.hpp"
 #include "World.hpp"
 
@@ -22,6 +23,8 @@ int main()
 
     // here we will intialise the classes of the various entities
     Player player;
+    DayNightCycle cycle;
+    sf::RectangleShape lighting(window.getDefaultView().getSize());
 
     constexpr std::uint32_t WORLD_SEED = 42;
 
@@ -30,10 +33,18 @@ int main()
     // we here add the debugger console
     sf::Font font("C:/Windows/Fonts/consola.ttf");
 
+    sf::Text hiddenLabel(font, "Hidden", 17);
+    hiddenLabel.setFillColor({203, 255, 162});
+    hiddenLabel.setOutlineColor({18, 39, 24});
+    hiddenLabel.setOutlineThickness(2.f);
+    const auto bounds = hiddenLabel.getLocalBounds();
+    hiddenLabel.setOrigin(bounds.position + bounds.size / 2.f);
+    hiddenLabel.setPosition(window.getDefaultView().getCenter() - sf::Vector2f{0.f, 57.f});
+
     sf::Text text(font, "", 16);
     text.setPosition({20.f, 16.f});
 
-    sf::RectangleShape panel({360.f, 232.f});
+    sf::RectangleShape panel({360.f, 262.f});
     panel.setPosition({10.f, 10.f});
     panel.setFillColor({12, 18, 27, 215});
 
@@ -81,6 +92,10 @@ int main()
         if (!window.isOpen())
             break;
 
+        // Only accelerate the world clock. Movement still uses real time.
+        const bool fastTime = debug && window.hasFocus() &&
+                              sf::Keyboard::isKeyPressed(sf::Keyboard::Key::F4);
+        cycle.update(deltatime * (fastTime ? 60.f : 1.f));
         player.update(deltatime, world);
 
         world.update(player.getPosition());
@@ -111,6 +126,12 @@ int main()
         ++frames;
 
 
+        // Tint the world in screen coordinates, leaving the cursor and UI clear.
+        window.setView(window.getDefaultView());
+        lighting.setFillColor(cycle.tint());
+        window.draw(lighting);
+        if (player.isHidden()) window.draw(hiddenLabel);
+        window.setView(camera);
         window.draw(tileSelector);
 
         if (timer.getElapsedTime().asSeconds() >= 0.5f)
@@ -159,7 +180,10 @@ int main()
                 << "Mouse Tile " << mouseTileX
                 << ", " << mouseTileY << "\n"
                 << "Hit normal " << player.contact().x << ", " << player.contact().y << "\n"
-                << "Facing " << player.facing().x << ", " << player.facing().y;
+                << "Facing " << player.facing().x << ", " << player.facing().y << "\n"
+                << "Day " << cycle.day() << "   " << std::setfill('0')
+                << std::setw(2) << cycle.hour() << ":" << std::setw(2) << cycle.minute()
+                << "   " << cycle.phase() << (fastTime ? "  60x" : "");
 
             text.setString(out.str());
 
