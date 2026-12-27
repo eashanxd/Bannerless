@@ -2,12 +2,17 @@
 
 #include "Tile.hpp"
 #include <cstdint>
+#include "Vegetation.hpp"
+#include <optional>
 
-class TerrainGenerator{
+class TerrainGenerator
+{
 public:
     explicit TerrainGenerator(std::uint32_t seed);
 
     [[nodiscard]] TileType getTileType(int x, int y) const;
+    [[nodiscard]] std::optional<VegetationType>
+    getVegetationType(int x, int y, TileType terrain) const;
 
 private:
     std::uint32_t seed;

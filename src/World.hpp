@@ -62,6 +62,7 @@ private:
         Chunk::SIZE * TILE_SIZE * TILE_SCALE;
 
     sf::Texture terrainTexture;
+    sf::Texture vegetationTexture;
 
     struct RenderChunk
     {

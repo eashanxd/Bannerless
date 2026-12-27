@@ -125,3 +125,64 @@ TileType TerrainGenerator::getTileType(int x, int y) const
 
     return TileType::Grass;
 }
+
+std::optional<VegetationType>
+TerrainGenerator::getVegetationType(
+    int x, int y, TileType terrain) const
+{
+    const float chance = randomValue(x + 10000, y + 10000);
+    const float variety = randomValue(x + 20000, y + 20000);
+
+    switch (terrain)
+    {
+        case TileType::Grass:
+            if (chance < 0.03f)
+            {
+                if (variety < 0.7f)
+                    return VegetationType::Oak;
+
+                return VegetationType::Birch;
+            }
+            break;
+
+        case TileType::ForestGrass:
+            if (chance < 0.15f)
+            {
+                if (variety < 0.4f)
+                    return VegetationType::Oak;
+
+                if (variety < 0.7f)
+                    return VegetationType::Pine;
+
+                return VegetationType::DarkOak;
+            }
+            break;
+
+        case TileType::Moss:
+            if (chance < 0.08f)
+            {
+                if (variety < 0.3f)
+                    return VegetationType::CocoaTree;
+
+                return VegetationType::DarkOak;
+            }
+            break;
+
+        case TileType::DryGrass:
+        case TileType::Mud:
+            if (chance < 0.03f)
+                return VegetationType::DeadTree;
+            break;
+
+        case TileType::Flowers:
+        case TileType::PurpleFlowers:
+            if (chance < 0.10f)
+                return VegetationType::Bush;
+            break;
+
+        default:
+            break;
+    }
+
+    return std::nullopt;
+}

@@ -5,6 +5,7 @@
 
 #include <sstream>
 #include <iomanip>
+#include <cmath>
 
 int main()
 {
@@ -32,7 +33,7 @@ int main()
     sf::Text text(font, "", 16);
     text.setPosition({20.f, 16.f});
 
-    sf::RectangleShape panel({340.f, 164.f});
+    sf::RectangleShape panel({340.f, 205.f});
     panel.setPosition({10.f, 10.f});
     panel.setFillColor({12, 18, 27, 215});
 
@@ -43,6 +44,14 @@ int main()
     sf::Clock timer;
     unsigned frames = 0;
     float fps = 0.f;
+
+    constexpr float TILE_PIXELS = 48.f;
+
+    sf::RectangleShape tileSelector({TILE_PIXELS, TILE_PIXELS});
+
+    tileSelector.setFillColor(sf::Color::Transparent);
+    tileSelector.setOutlineColor(sf::Color::White);
+    tileSelector.setOutlineThickness(-2.f);
 
     while (window.isOpen())
     {
@@ -77,12 +86,30 @@ int main()
         camera.setCenter(player.getPosition());
         window.setView(camera);
 
+        // here we are going to get the mouse position and convert it to world coordinates
+        const sf::Vector2i mousePixel =
+            sf::Mouse::getPosition(window);
+
+        const sf::Vector2f mouseWorld =
+            window.mapPixelToCoords(mousePixel);
+
+        const int mouseTileX = static_cast<int>(
+            std::floor(mouseWorld.x / TILE_PIXELS));
+
+        const int mouseTileY = static_cast<int>(
+            std::floor(mouseWorld.y / TILE_PIXELS));
+
+        tileSelector.setPosition({mouseTileX * TILE_PIXELS,
+                                  mouseTileY * TILE_PIXELS});
+
+        // this is where we will start the world rendering
         window.clear();
 
-        const auto stats = world.draw(
-            window, player.getPosition());
-        player.draw(window);
+        const auto stats = world.draw(window, player.getPosition());
         ++frames;
+
+        player.draw(window);
+        window.draw(tileSelector);
 
         if (timer.getElapsedTime().asSeconds() >= 0.5f)
         {
@@ -125,8 +152,10 @@ int main()
                 << "Loaded " << stats.loaded
                 << "   Visible " << stats.visible << "\n"
                 << "Terrain draws " << stats.draws << "\n"
-                << "Seed " << WORLD_SEED << "   "
-                << names[static_cast<int>(stats.terrain)];
+                << "Seed " << WORLD_SEED << "   " << "\n"
+                << names[static_cast<int>(stats.terrain)] << "\n"
+                << "Mouse Tile " << mouseTileX
+                << ", " << mouseTileY << "\n";
 
             text.setString(out.str());
 
