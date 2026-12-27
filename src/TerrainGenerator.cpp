@@ -1,0 +1,127 @@
+#include "TerrainGenerator.hpp"
+#include <cmath>
+
+TerrainGenerator::TerrainGenerator(std::uint32_t seed)
+    : seed(seed)
+{
+}
+
+float TerrainGenerator::lerp(float a, float b, float t) const
+{
+    return a + t * (b - a);
+}
+
+float TerrainGenerator::smoothStep(float t) const
+{
+    return ((t * t) * (3 - 2 * t));
+}
+
+float TerrainGenerator::randomValue(int x, int y) const
+{
+    std::uint32_t hash = seed;
+
+    hash ^= static_cast<std::uint32_t>(x) * 374761393u;
+    hash ^= static_cast<std::uint32_t>(y) * 668265263u;
+
+    hash = (hash ^ (hash >> 13)) * 1274126177u;
+    hash ^= hash >> 16;
+
+    return static_cast<float>(hash) / 4294967295.f;
+}
+
+float TerrainGenerator::noise(float x, float y) const
+{
+    // Find the surrounding grid coordinates
+    const int x0 = static_cast<int>(std::floor(x));
+    const int y0 = static_cast<int>(std::floor(y));
+
+    const int x1 = x0 + 1;
+    const int y1 = y0 + 1;
+
+    // Calculate fractional positions
+    const float sx = smoothStep(x - x0);
+    const float sy = smoothStep(y - y0);
+
+    // Generate values at all four corners
+    const float topLeft = randomValue(x0, y0);
+    const float topRight = randomValue(x1, y0);
+    const float bottomLeft = randomValue(x0, y1);
+    const float bottomRight = randomValue(x1, y1);
+
+    // Horizontal interpolation
+    const float top = lerp(topLeft, topRight, sx);
+    const float bottom = lerp(bottomLeft, bottomRight, sx);
+
+    // Vertical interpolation
+    return lerp(top, bottom, sy);
+}
+
+TileType TerrainGenerator::getTileType(int x, int y) const
+{
+    const float elevation = noise(x * 0.05f, y * 0.05f);
+
+    const float moisture = noise(
+        x * 0.04f + 500.f,
+        y * 0.04f + 500.f
+    );
+
+    const float decoration = randomValue(x, y);
+
+    // Sandy regions
+    if (elevation < 0.15f)
+        return TileType::Sand;
+
+    // Lowlands
+    if (elevation < 0.30f)
+    {
+        if (moisture > 0.65f)
+            return TileType::Mud;
+
+        return TileType::Dirt;
+    }
+
+    // Mountains
+    if (elevation > 0.80f)
+    {
+        if (moisture > 0.60f)
+            return TileType::MossyStone;
+
+        return TileType::CrackedStone;
+    }
+
+    // Rocky regions
+    if (elevation > 0.70f)
+    {
+        if (decoration < 0.35f)
+            return TileType::Gravel;
+
+        return TileType::RockyDirt;
+    }
+
+    // Forests
+    if (moisture > 0.65f)
+    {
+        if (decoration < 0.15f)
+            return TileType::Moss;
+
+        return TileType::ForestGrass;
+    }
+
+    // Grassland variations
+    if (decoration < 0.05f)
+        return TileType::Flowers;
+
+    if (decoration < 0.09f)
+        return TileType::PurpleFlowers;
+
+    if (decoration < 0.15f)
+        return TileType::FallenLeaves;
+
+    if (decoration < 0.20f)
+        return TileType::RockyGrass;
+
+    if (decoration < 0.25f)
+        return TileType::DryGrass;
+
+    return TileType::Grass;
+}
