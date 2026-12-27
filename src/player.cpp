@@ -1,4 +1,6 @@
 #include "Player.hpp"
+#include "World.hpp"
+#include <algorithm>
 
 Player::Player(){
     shape.setSize({50.0f, 50.0f});
@@ -11,7 +13,7 @@ void Player::draw(sf::RenderWindow& window) const{
     window.draw(shape);
 }
 
-void Player::update(float deltatime)
+void Player::update(float deltatime, const World& world)
 {
     using Key = sf::Keyboard::Key;
     sf::Vector2f direction{};
@@ -20,8 +22,15 @@ void Player::update(float deltatime)
     if (sf::Keyboard::isKeyPressed(Key::A)) direction.x -= 1.f;
     if (sf::Keyboard::isKeyPressed(Key::D)) direction.x += 1.f;
 
-    if (direction.lengthSquared() > 0.f)
-        shape.move(direction.normalized() * speed * deltatime);
+    normal = {};
+    moved = false;
+    if (direction.lengthSquared() == 0.f) return;
+    intent = direction.normalized();
+    const auto motion = world.resolve(feet(), intent * speed * std::min(deltatime, 0.1f));
+    normal = motion.normal;
+    const auto before = getPosition();
+    shape.move(motion.travel);
+    moved = before != getPosition();
 }
 void Player::takeDamage(int damage){
     if (damage <= 0) return;

@@ -10,7 +10,7 @@
 int main()
 {
     sf::RenderWindow window(
-        sf::VideoMode({800, 600}),
+        sf::VideoMode({1200, 900}),
         "My Game");
 
     // here we have worked with time
@@ -33,7 +33,7 @@ int main()
     sf::Text text(font, "", 16);
     text.setPosition({20.f, 16.f});
 
-    sf::RectangleShape panel({340.f, 205.f});
+    sf::RectangleShape panel({360.f, 232.f});
     panel.setPosition({10.f, 10.f});
     panel.setFillColor({12, 18, 27, 215});
 
@@ -53,6 +53,7 @@ int main()
     tileSelector.setOutlineColor(sf::Color::White);
     tileSelector.setOutlineThickness(-2.f);
 
+    world.update(player.getPosition());
     sf::Clock clock;
     while (window.isOpen())
     {
@@ -80,7 +81,7 @@ int main()
         if (!window.isOpen())
             break;
 
-        player.update(deltatime);
+        player.update(deltatime, world);
 
         world.update(player.getPosition());
 
@@ -156,7 +157,9 @@ int main()
                 << "Seed " << WORLD_SEED << "   " << "\n"
                 << names[static_cast<int>(stats.terrain)] << "\n"
                 << "Mouse Tile " << mouseTileX
-                << ", " << mouseTileY << "\n";
+                << ", " << mouseTileY << "\n"
+                << "Hit normal " << player.contact().x << ", " << player.contact().y << "\n"
+                << "Facing " << player.facing().x << ", " << player.facing().y;
 
             text.setString(out.str());
 

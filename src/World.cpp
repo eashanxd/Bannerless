@@ -207,3 +207,30 @@ void World::update(sf::Vector2f playerPosition)
         }
     }
 }
+
+Motion World::resolve(sf::FloatRect feet, sf::Vector2f delta) const
+{
+    std::vector<sf::FloatRect> nearby;
+    for (const auto& item : chunks) {
+        for (const auto& plant : item.second.data.getVegetation()) {
+            // Width, height and bottom padding in source sprite pixels.
+            float w = 8, h = 5, pad = 0;
+            switch (plant.getType()) {
+                case VegetationType::Bush: continue;
+                case VegetationType::Birch: w = 4; pad = 3; break;
+                case VegetationType::Pine: w = 7; pad = 1; break;
+                case VegetationType::DarkOak: w = 10; pad = 1; break;
+                case VegetationType::DeadTree: w = 6; pad = 5; break;
+                case VegetationType::CocoaTree: pad = 3; break;
+                case VegetationType::Stump: pad = 2; break;
+                case VegetationType::Oak: break;
+            }
+            const auto base = plant.getPosition() * TILE_PIXELS;
+            if (std::abs(base.x - feet.position.x) > 64 + std::abs(delta.x) ||
+                std::abs(base.y - feet.position.y) > 64 + std::abs(delta.y)) continue;
+            nearby.emplace_back(base - sf::Vector2f{w/2, h+pad} * float(TILE_SCALE),
+                                sf::Vector2f{w,h} * float(TILE_SCALE));
+        }
+    }
+    return slide(feet, delta, nearby);
+}

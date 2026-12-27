@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "Chunk.hpp"
+#include "Collision.hpp"
 #include "TerrainGenerator.hpp"
 
 struct ChunkPosition
@@ -51,6 +52,7 @@ public:
 
     void update(sf::Vector2f playerPosition);
 
+    Motion resolve(sf::FloatRect feet, sf::Vector2f delta) const;
     Stats draw(sf::RenderWindow& window,
            const Player& actor) const;
 
