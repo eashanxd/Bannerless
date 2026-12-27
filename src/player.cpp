@@ -11,22 +11,20 @@ void Player::draw(sf::RenderWindow& window) const{
     window.draw(shape);
 }
 
-void Player::update(float deltatime){
-    if(sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)){
-        shape.move({0.0f, -speed * deltatime});
-    }
-    if(sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)){
-        shape.move({0.0f, speed * deltatime });
-    }
-    if(sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)){
-        shape.move({-speed * deltatime, 0.0f});
-    }
-    if(sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)){
-        shape.move({speed * deltatime, 0.0f});
-    }
-}
+void Player::update(float deltatime)
+{
+    using Key = sf::Keyboard::Key;
+    sf::Vector2f direction{};
+    if (sf::Keyboard::isKeyPressed(Key::W)) direction.y -= 1.f;
+    if (sf::Keyboard::isKeyPressed(Key::S)) direction.y += 1.f;
+    if (sf::Keyboard::isKeyPressed(Key::A)) direction.x -= 1.f;
+    if (sf::Keyboard::isKeyPressed(Key::D)) direction.x += 1.f;
 
+    if (direction.lengthSquared() > 0.f)
+        shape.move(direction.normalized() * speed * deltatime);
+}
 void Player::takeDamage(int damage){
+    if (damage <= 0) return;
     health -= damage;
     if(health < 0){
         health = 0;

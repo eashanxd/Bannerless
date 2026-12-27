@@ -30,6 +30,8 @@ struct ChunkHash
     }
 };
 
+class Player;
+
 class World
 {
 public:
@@ -37,7 +39,8 @@ public:
     {
         std::size_t loaded{};
         std::size_t visible{};
-        std::size_t draws{};
+        std::size_t terrainDraws{};
+        std::size_t plantDraws{};
 
         sf::Vector2i tile;
         ChunkPosition chunk;
@@ -49,13 +52,17 @@ public:
     void update(sf::Vector2f playerPosition);
 
     Stats draw(sf::RenderWindow& window,
-           sf::Vector2f player) const;
+           const Player& actor) const;
 
 private:
     static constexpr int TILE_SIZE = 16;
     static constexpr int TILE_SCALE = 3;
     static constexpr int TILESET_COLUMNS = 8;
 
+public:
+    static constexpr float TILE_PIXELS = TILE_SIZE * TILE_SCALE;
+
+private:
     static constexpr int RENDER_DISTANCE = 1;
 
     static constexpr int CHUNK_PIXELS =

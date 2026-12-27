@@ -15,7 +15,7 @@ int main()
 
     // here we have worked with time
     window.setFramerateLimit(60);
-    sf::Clock clock;
+
 
     // here we will create the camera
     sf::View camera = window.getDefaultView();
@@ -45,7 +45,7 @@ int main()
     unsigned frames = 0;
     float fps = 0.f;
 
-    constexpr float TILE_PIXELS = 48.f;
+    constexpr float TILE_PIXELS = World::TILE_PIXELS;
 
     sf::RectangleShape tileSelector({TILE_PIXELS, TILE_PIXELS});
 
@@ -53,6 +53,7 @@ int main()
     tileSelector.setOutlineColor(sf::Color::White);
     tileSelector.setOutlineThickness(-2.f);
 
+    sf::Clock clock;
     while (window.isOpen())
     {
         while (const auto event = window.pollEvent())
@@ -105,10 +106,10 @@ int main()
         // this is where we will start the world rendering
         window.clear();
 
-        const auto stats = world.draw(window, player.getPosition());
+        const auto stats = world.draw(window, player);
         ++frames;
 
-        player.draw(window);
+
         window.draw(tileSelector);
 
         if (timer.getElapsedTime().asSeconds() >= 0.5f)
@@ -151,7 +152,7 @@ int main()
                 << ", " << stats.chunk.y << "\n"
                 << "Loaded " << stats.loaded
                 << "   Visible " << stats.visible << "\n"
-                << "Terrain draws " << stats.draws << "\n"
+                << "Draws: ground " << stats.terrainDraws << " plants " << stats.plantDraws << "\n"
                 << "Seed " << WORLD_SEED << "   " << "\n"
                 << names[static_cast<int>(stats.terrain)] << "\n"
                 << "Mouse Tile " << mouseTileX

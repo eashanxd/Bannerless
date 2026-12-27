@@ -1,5 +1,6 @@
 #include "World.hpp"
-#include <random>
+#include "Player.hpp"
+#include <algorithm>
 #include <cmath>
 
 World::World(std::uint32_t seed)
@@ -69,8 +70,9 @@ World::RenderChunk::RenderChunk(
 }
 
 World::Stats World::draw(sf::RenderWindow &window,
-                         sf::Vector2f player) const
+                         const Player& actor) const
 {
+    const auto player = actor.getPosition();
     Stats stats{};
 
     stats.loaded = chunks.size();
@@ -118,7 +120,7 @@ World::Stats World::draw(sf::RenderWindow &window,
 
             window.draw(chunk.mesh, states);
 
-            ++stats.draws;
+            ++stats.terrainDraws;
         }
     }
 
@@ -128,35 +130,44 @@ World::Stats World::draw(sf::RenderWindow &window,
     constexpr int HEIGHT = 48;
     constexpr int COLUMNS = 4;
 
-    sprite.setScale({3.f, 3.f});
+    sprite.setScale({float(TILE_SCALE), float(TILE_SCALE)});
+    std::vector<const Vegetation*> plants;
     sprite.setOrigin({16.f, 48.f});
 
     for (const auto &[pos, chunk] : chunks)
     {
         for (const auto &plant : chunk.data.getVegetation())
         {
-            const int id =
-                static_cast<int>(plant.getType());
-
-            const int textureX = (id % COLUMNS) * WIDTH;
-            const int textureY = (id / COLUMNS) * HEIGHT;
-
-            sprite.setTextureRect(
-                sf::IntRect(
-                    {textureX, textureY},
-                    {WIDTH, HEIGHT}));
-
-            sprite.setPosition(
-                plant.getPosition() * pixels);
-
+            sprite.setTextureRect({{0, 0}, {WIDTH, HEIGHT}});
+            sprite.setPosition(plant.getPosition() * pixels);
             if (visible.findIntersection(sprite.getGlobalBounds()))
-            {
-                window.draw(sprite);
-                ++stats.draws;
-            }
+                plants.push_back(&plant);
         }
     }
 
+    std::sort(plants.begin(), plants.end(), [](const auto* a, const auto* b) {
+        const auto p = a->getPosition(), q = b->getPosition();
+        return p.y == q.y ? p.x < q.x : p.y < q.y;
+    });
+
+    // Insert the player at the correct depth, drawing it exactly once.
+    bool drawn = false;
+    for (const auto* plant : plants)
+    {
+        const auto base = plant->getPosition() * pixels;
+        if (!drawn && actor.feetY() < base.y)
+        {
+            actor.draw(window);
+            drawn = true;
+        }
+        const int id = static_cast<int>(plant->getType());
+        sprite.setTextureRect({{(id % COLUMNS) * WIDTH, (id / COLUMNS) * HEIGHT},
+                               {WIDTH, HEIGHT}});
+        sprite.setPosition(base);
+        window.draw(sprite);
+        ++stats.plantDraws;
+    }
+    if (!drawn) actor.draw(window);
     return stats;
 }
 

@@ -127,7 +127,7 @@ TileType TerrainGenerator::getTileType(int x, int y) const
 }
 
 std::optional<VegetationType>
-TerrainGenerator::getVegetationType(
+TerrainGenerator::candidate(
     int x, int y, TileType terrain) const
 {
     const float chance = randomValue(x + 10000, y + 10000);
@@ -185,4 +185,29 @@ TerrainGenerator::getVegetationType(
     }
 
     return std::nullopt;
+}
+
+// Compare original candidates, never already-loaded neighbours.
+// Lower chance wins. Coordinates break ties across chunk edges.
+std::optional<VegetationType> TerrainGenerator::getVegetationType(
+    int x, int y, TileType terrain) const
+{
+    const auto plant = candidate(x, y, terrain);
+    if (!plant) return std::nullopt;
+
+    const float rank = randomValue(x + 10000, y + 10000);
+    for (int dy = -1; dy <= 1; ++dy)
+    {
+        for (int dx = -1; dx <= 1; ++dx)
+        {
+            if (!dx && !dy) continue;
+            const int nx = x + dx, ny = y + dy;
+            const float other = randomValue(nx + 10000, ny + 10000);
+            const bool earlier = dy < 0 || (dy == 0 && dx < 0);
+            if ((other < rank || (other == rank && earlier)) &&
+                candidate(nx, ny, getTileType(nx, ny)))
+                return std::nullopt;
+        }
+    }
+    return plant;
 }
