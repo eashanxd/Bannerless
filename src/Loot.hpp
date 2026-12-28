@@ -6,6 +6,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <stdexcept>
 
 namespace Loot {
 enum Kind { Berries, Apple, Stick, Stone, Count };
@@ -104,24 +105,54 @@ public:
     void draw(sf::RenderWindow& window) const;
 };
 
-// Pixel icons share the same palette on the ground and in the quick bar.
-inline void icon(sf::VertexArray& mesh,int kind,sf::Vector2f p,float s) {
-    static constexpr const char* art[Count][8] = {
-        {"..gg..g.","...GGg..",".##.#...","#Pr##Pr#","#rr#prr#",".##Pr##.","..#rr#..","...##..."},
-        {"....bgg.","....bG..",".###.##.","#Prrrrr#","#Prrrrr#","#rrrprp#",".#rppp#.","..##.#.."},
-        {"......#.","...#.#b#","...#bB#.","...#B#..","..#Bb##.",".#Bb###.","#Bb#....",".##....."},
-        {"........","..####..",".#WWss#.","#Wssssd#","#sssddd#","#sddddd#",".######.","........"}
-    };
-    static const std::string codes="#gGPrpbBWsd";
-    static const sf::Color colors[]={{39,31,39},{163,221,78},{61,126,59},{255,198,173},
-        {246,65,68},{151,32,63},{158,92,47},{245,186,95},{229,237,233},{156,170,182},{84,95,120}};
-    for(int y=0;y<8;++y) for(int x=0;x<8;++x) {
-        const auto index=codes.find(art[kind][y][x]);
-        if(index==std::string::npos) continue;
-        const auto a=p+sf::Vector2f{float(x-4),float(y-4)}*s;
-        const sf::Vector2f b{a.x+s,a.y},c{a.x,a.y+s},d{a.x+s,a.y+s};
-        for(auto v:{a,b,c,c,b,d}) mesh.append({v,colors[index]});
-    }
+// Keep the source sheet untouched. Mask only background connected to cell edges.
+inline const sf::Texture& sheet() {
+    static const sf::Texture texture = [] {
+        sf::Image image("assets/tilesets/items.png");
+        const auto size = image.getSize();
+        const unsigned w=size.x/4, h=size.y/4;
+        if (w<32 || h<32) throw std::runtime_error("Expected the original 4x4 reference sheet");
+        for(unsigned row=0;row<4;++row) for(unsigned col=0;col<4;++col) {
+            const unsigned left=col*w, top=row*h;
+            const unsigned margin=std::min(w,h)/32;
+            std::vector<sf::Vector2u> queue;
+            auto add=[&](unsigned x,unsigned y) {
+                sf::Vector2u p{left+x,top+y};
+                auto c=image.getPixel(p);
+                if (!c.a) return;
+                const bool border=x<margin || x>=w-margin || y<margin || y>=h-margin;
+                if (!border && (c.r<215 || c.g<196 || c.b<157)) return;
+                image.setPixel(p,sf::Color::Transparent);
+                queue.push_back({x,y});
+            };
+            add(0,0);
+            while(!queue.empty()) {
+                auto p=queue.back();
+                queue.pop_back();
+                if(p.x) add(p.x-1,p.y);
+                if(p.y) add(p.x,p.y-1);
+                if(p.x+1<w) add(p.x+1,p.y);
+                if(p.y+1<h) add(p.x,p.y+1);
+            }
+        }
+        sf::Texture result(image);
+        result.setSmooth(false);
+        return result;
+    }();
+    return texture;
+}
+
+inline void icon(sf::VertexArray& mesh,int kind,sf::Vector2f p,float scale) {
+    constexpr int cells[Count]={1,0,8,9}; // berries, apple, stick, stone
+    const int cell=cells[kind];
+    const auto size=sheet().getSize();
+    const float w=float(size.x/4), h=float(size.y/4);
+    const float x=(cell%4)*w, y=(cell/4)*h, r=5.f*scale;
+    const sf::Vertex a{{p.x-r,p.y-r},sf::Color::White,{x,y}};
+    const sf::Vertex b{{p.x+r,p.y-r},sf::Color::White,{x+w,y}};
+    const sf::Vertex c{{p.x-r,p.y+r},sf::Color::White,{x,y+h}};
+    const sf::Vertex d{{p.x+r,p.y+r},sf::Color::White,{x+w,y+h}};
+    for(auto v:{a,b,c,c,b,d}) mesh.append(v);
 }
 inline void Ground::draw(sf::RenderWindow& window) const {
     const auto& v=window.getView();
@@ -130,6 +161,6 @@ inline void Ground::draw(sf::RenderWindow& window) const {
     for(const auto& entry:active)
         for(const auto& d:entry.second)
             if(view.contains(d.pos)) icon(mesh,d.kind,d.pos,3.f);
-    window.draw(mesh);
+    window.draw(mesh, sf::RenderStates(&sheet()));
 }
 }

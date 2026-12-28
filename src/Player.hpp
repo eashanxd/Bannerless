@@ -23,7 +23,6 @@ public:
     float feetY() const { return getPosition().y + 25.f; }
     bool alive() const { return health > 0; }
     float getHunger() const { return hunger; }
-    int meals() const { return rations; }
     Loot::Bag bag;
     void eat();
     void respawn();
@@ -52,7 +51,6 @@ private:
 
     static constexpr float jumpCost = 15.f;
     float hunger{100.f}, healthTimer{};
-    int rations{3};
     int health{100};
     float stamina{100.f};
 

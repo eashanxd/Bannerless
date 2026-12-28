@@ -108,7 +108,12 @@ int main()
                     const Key slots[] = {Key::Num1, Key::Num2, Key::Num3, Key::Num4};
                     for (int i=0; i<Loot::Count; ++i)
                         if (key->code == slots[i]) bag.selected=i;
-                    if (key->code == Key::E) player.eat();
+                    if (key->code == Key::E) {
+                        if (bag.food() < 0) {
+                            notice = "No food";
+                            messageTime.restart();
+                        } else player.eat();
+                    }
                     if (key->code == Key::F && world.loot.take(bag,feet(),TILE_PIXELS)) {
                         notice = std::string("+1 ") + Loot::names[bag.selected];
                         messageTime.restart();
@@ -300,10 +305,10 @@ int main()
                 caption(std::to_string(i+1),x+7,836);
                 caption("x"+std::to_string(bag.qty[i]),x+59,836);
             }
-            window.draw(icons);
+            window.draw(icons, sf::RenderStates(&Loot::sheet()));
             const int food=bag.food();
-            caption(std::string("[Q] Drop ")+Loot::names[bag.selected]+"    [E] Eat "+
-                    (food>=0 ? Loot::names[food] : "ration")+"   Rations: "+std::to_string(player.meals()),
+            caption(std::string("[Q] Drop ")+Loot::names[bag.selected]+(food >= 0 ?
+                    std::string("    [E] Eat ") + Loot::names[food] : "    No food"),
                     center.x-212,872);
             const auto* nearItem=world.loot.nearest(feet());
             if (nearItem) caption(std::string("[F] Pick up ")+Loot::names[nearItem->kind],center.x-84,center.y+50);
