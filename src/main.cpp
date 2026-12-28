@@ -12,11 +12,10 @@ int main()
 {
     sf::RenderWindow window(
         sf::VideoMode({1200, 900}),
-        "My Game");
+        "BannerLess");
 
     // here we have worked with time
     window.setFramerateLimit(60);
-
 
     // here we will create the camera
     sf::View camera = window.getDefaultView();
@@ -66,6 +65,30 @@ int main()
 
     world.update(player.getPosition());
     sf::Clock clock;
+
+    // Stamina HUD
+    constexpr float barWidth = 200.f;
+    constexpr float barHeight = 14.f;
+
+    sf::RectangleShape staminaBackground({barWidth, barHeight});
+    staminaBackground.setPosition({25.f, 850.f});
+    staminaBackground.setFillColor({35, 35, 35, 220});
+    staminaBackground.setOutlineThickness(2.f);
+    staminaBackground.setOutlineColor({15, 15, 15});
+
+    sf::RectangleShape staminaBar({barWidth, barHeight});
+    staminaBar.setPosition({25.f, 850.f});
+    staminaBar.setFillColor({76, 209, 137});
+
+    sf::Text label(font, "", 15);
+    label.setOutlineThickness(2.f);
+    sf::Text death(font, "You died   \n   R to respawn", 30);
+    const auto deathBounds = death.getLocalBounds();
+    death.setOrigin(deathBounds.position + deathBounds.size / 2.f);
+    death.setPosition(window.getDefaultView().getCenter());
+    sf::RectangleShape shade(window.getDefaultView().getSize());
+    shade.setFillColor({12, 9, 15, 180});
+
     while (window.isOpen())
     {
         while (const auto event = window.pollEvent())
@@ -76,6 +99,14 @@ int main()
             if (const auto *key =
                     event->getIf<sf::Event::KeyPressed>())
             {
+                if (key->code == sf::Keyboard::Key::E) player.eat();
+                if (key->code == sf::Keyboard::Key::R && !player.alive())
+                {
+                    player.respawn();
+                    world.update(player.getPosition());
+                }
+                if (debug && key->code == sf::Keyboard::Key::F6)
+                    player.takeDamage(25);
                 if (key->code == sf::Keyboard::Key::F3)
                 {
                     debug = !debug;
@@ -126,12 +157,12 @@ int main()
         const auto stats = world.draw(window, player);
         ++frames;
 
-
         // Tint the world in screen coordinates, leaving the cursor and UI clear.
         window.setView(window.getDefaultView());
         lighting.setFillColor(cycle.tint());
         window.draw(lighting);
-        if (player.isHidden()) window.draw(hiddenLabel);
+        if (player.isHidden())
+            window.draw(hiddenLabel);
         window.setView(camera);
         window.draw(tileSelector);
 
@@ -199,6 +230,38 @@ int main()
 
             window.setView(camera);
         }
+
+        // Update stamina bar
+        const float staminaRatio = player.getStamina() / player.getMaxStamina();
+
+        // Draw HUD
+        window.setView(window.getDefaultView());
+
+        auto drawMeter = [&](float y, float fraction, sf::Color color, const std::string& name)
+        {
+            staminaBackground.setPosition({25.f, y});
+            staminaBar.setPosition({25.f, y});
+            staminaBar.setSize({barWidth * fraction, barHeight});
+            staminaBar.setFillColor(color);
+            window.draw(staminaBackground);
+            window.draw(staminaBar);
+            label.setPosition({237.f, y - 3.f});
+            label.setString(name);
+            window.draw(label);
+        };
+        drawMeter(798.f, player.getHealth() / 100.f, {224, 78, 83}, "Health");
+        drawMeter(824.f, player.getHunger() / 100.f, {244, 186, 73},
+                  "Hunger   [E] Eat  x" + std::to_string(player.meals()));
+        drawMeter(850.f, staminaRatio, player.isExhausted() ? sf::Color{220, 70, 70}
+                                                          : sf::Color{76, 209, 137},
+                  player.isExhausted() ? "Exhausted" : "Stamina");
+        if (!player.alive())
+        {
+            window.draw(shade);
+            window.draw(death);
+        }
+
+        window.setView(camera);
 
         window.display();
     }

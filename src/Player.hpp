@@ -3,24 +3,35 @@
 #include <SFML/Graphics.hpp>
 
 class World;
-class Player{
+class Player
+{
 public:
     Player();
-    Player(const Player&) = delete;
-    Player& operator=(const Player&) = delete;
-    void draw(sf::RenderWindow& window) const;
-    void update(float deltatime, const World& world);
+    Player(const Player &) = delete;
+    Player &operator=(const Player &) = delete;
+    void draw(sf::RenderWindow &window) const;
+    void update(float deltatime, const World &world);
     sf::Vector2f facing() const { return intent; }
     sf::Vector2f contact() const { return normal; }
     [[nodiscard]] bool isHidden() const { return hidden; }
     bool walking() const { return moved; }
-    sf::FloatRect feet() const {
+    sf::FloatRect feet() const
+    {
         return {{getPosition().x - 12.f, feetY() - 12.f}, {24.f, 12.f}};
     }
     float feetY() const { return getPosition().y + 25.f; }
+    bool alive() const { return health > 0; }
+    float getHunger() const { return hunger; }
+    int meals() const { return rations; }
+    void eat();
+    void respawn();
     void takeDamage(int damage);
     [[nodiscard]] int getHealth() const { return health; }
     [[nodiscard]] sf::Vector2f getPosition() const;
+    [[nodiscard]] float getStamina() const { return stamina; }
+    [[nodiscard]] float getMaxStamina() const { return maxStamina; }
+    [[nodiscard]] bool isExhausted() const { return exhausted; }
+
 private:
     void animate(float dt);
     sf::Texture texture{"assets/sprites/player-motion.png"};
@@ -36,5 +47,19 @@ private:
     static constexpr float jumpDuration = 0.48f;
     float jumpTime{jumpDuration};
     static constexpr float walkSpeed = 210.f, runSpeed = 360.f;
+
+    static constexpr float jumpCost = 15.f;
+    float hunger{100.f}, healthTimer{};
+    int rations{3};
     int health{100};
+    float stamina{100.f};
+
+    static constexpr float maxStamina = 100.f;
+    static constexpr float staminaDrain = 12.f;
+    static constexpr float staminaRegen = 18.f;
+    static constexpr float regenDelay = 1.5f;
+    bool exhausted{false};
+    static constexpr float recoveryThreshold = 25.f;
+
+    float regenTimer{0.f};
 };
