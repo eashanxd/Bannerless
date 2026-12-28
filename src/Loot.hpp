@@ -95,8 +95,12 @@ public:
 };
 
 // Keep the source sheet untouched. Mask only background connected to cell edges.
-inline const sf::Texture& sheet() {
-    static const sf::Texture texture = [] {
+struct Atlas {
+    sf::Texture texture;
+    sf::Vector2u base, tools;
+};
+inline const Atlas& atlas() {
+    static const Atlas data = [] {
         sf::Image image("assets/tilesets/items.png");
         const auto size = image.getSize();
         const unsigned w=size.x/4, h=size.y/4;
@@ -124,19 +128,31 @@ inline const sf::Texture& sheet() {
                 if(p.y+1<h) add(p.x,p.y+1);
             }
         }
-        sf::Texture result(image);
+        // Pack both source sheets once so world drops and UI can share one batch.
+        sf::Image tools("assets/tilesets/crafting.png");
+        auto t=tools.getSize();
+        sf::Image combined({size.x+t.x,std::max(size.y,t.y)},sf::Color::Transparent);
+        if (!combined.copy(image,{0,0}) || !combined.copy(tools,{size.x,0}))
+            throw std::runtime_error("Could not build item atlas");
+        sf::Texture result(combined);
         result.setSmooth(false);
-        return result;
+        return Atlas{std::move(result),size,t};
     }();
-    return texture;
+    return data;
+}
+inline const sf::Texture& sheet() { return atlas().texture;
 }
 
 inline void icon(sf::VertexArray& mesh,int kind,sf::Vector2f p,float scale) {
-    constexpr int cells[Count]={1,0,8,9}; // berries, apple, stick, stone
+    constexpr int cells[Count]={1,0,8,9,0,1,2,3,4};
     const int cell=cells[kind];
-    const auto size=sheet().getSize();
-    const float w=float(size.x/4), h=float(size.y/4);
-    const float x=(cell%4)*w, y=(cell/4)*h, r=5.f*scale;
+    const bool crafted=kind>=StoneAxe;
+    const auto& atex=atlas();
+    const auto size=crafted ? atex.tools : atex.base;
+    const int cols=crafted ? 3 : 4;
+    const float w=float(size.x/cols), h=float(size.y/cols);
+    const float x=(crafted ? atex.base.x : 0)+(cell%cols)*w;
+    const float y=(cell/cols)*h, r=5.f*scale;
     const sf::Vertex a{{p.x-r,p.y-r},sf::Color::White,{x,y}};
     const sf::Vertex b{{p.x+r,p.y-r},sf::Color::White,{x+w,y}};
     const sf::Vertex c{{p.x-r,p.y+r},sf::Color::White,{x,y+h}};

@@ -105,7 +105,7 @@ int main()
             if (event->is<sf::Event::Closed>())
                 window.close();
 
-            if (inventory.open) {
+            if (player.alive()) {
                 if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
                     const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
                                        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);
@@ -120,11 +120,26 @@ int main()
                     if (inventory.open) inventory.toggle();
                     continue;
                 }
+                if (player.alive() && key->code == Key::H) {
+                    inventory.help();
+                    notice.clear();
+                    continue;
+                }
+                if (player.alive() && key->code == Key::G && !inventory.helpOpen) {
+                    inventory.crafting.tracking=!inventory.crafting.tracking;
+                    continue;
+                }
+                if (player.alive() && key->code == Key::C) {
+                    inventory.switchPage();
+                    notice.clear();
+                    continue;
+                }
                 if (player.alive() && key->code == Key::Tab) {
                     inventory.toggle();
                     notice.clear();
                     continue;
                 }
+                if (inventory.crafting.active || inventory.helpOpen) continue;
                 if (player.alive()) {
                     const Key keys[] = {Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6};
                     for (int i=0; i<Loot::Bag::bar; ++i)
@@ -133,6 +148,9 @@ int main()
                         if (bag.food()<0) {
                             notice="No food";
                             messageTime.restart();
+                        } else if (player.getHunger()>=100.f) {
+                            notice="Already full";
+                            messageTime.restart();
                         } else player.eat();
                     }
                     if (!inventory.open && key->code == Key::F) {
@@ -140,6 +158,9 @@ int main()
                             const int kind=item->kind;
                             notice=world.loot.take(bag,feet(),TILE_PIXELS)
                                 ? std::string("+1 ")+Loot::names[kind] : "Inventory full";
+                            messageTime.restart();
+                        } else {
+                            notice="Move closer to an item";
                             messageTime.restart();
                         }
                     }
