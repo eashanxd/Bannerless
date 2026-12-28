@@ -1,4 +1,5 @@
 #pragma once
+#include "Inventory.hpp"
 #include "Chunk.hpp"
 #include <algorithm>
 #include <array>
@@ -9,17 +10,6 @@
 #include <stdexcept>
 
 namespace Loot {
-enum Kind { Berries, Apple, Stick, Stone, Count };
-inline constexpr const char* names[] = {"Berries", "Apple", "Stick", "Stone"};
-inline constexpr int nutrition[] = {12, 22, 0, 0};
-struct Bag {
-    std::array<int, Count> qty{};
-    int selected{};
-    int food() const {
-        if (nutrition[selected] && qty[selected]) return selected;
-        return qty[Berries] ? Berries : qty[Apple] ? Apple : -1;
-    }
-};
 struct Drop { sf::Vector2f pos; int kind; };
 
 // Only changed chunks need to survive unloading. Other chunks regenerate from seed.
@@ -86,19 +76,18 @@ public:
         if (!d) return false;
         const auto k=key(d->pos,tile);
         auto& list=active.at(k);
-        bag.selected=d->kind;
-        ++bag.qty[bag.selected];
+        if (!bag.add(d->kind)) return false;
         list.erase(list.begin()+(d-list.data()));
         changed[k]=list;
         return true;
     }
-    bool drop(Bag& bag,sf::Vector2f p,float tile) {
-        if (!bag.qty[bag.selected]) return false;
+    bool drop(Bag& bag,int slot,sf::Vector2f p,float tile) {
+        if (slot < 0 || slot >= Bag::size || bag.slots[slot].empty()) return false;
         auto k=key(p,tile);
         auto it=active.find(k);
         if (it==active.end()) return false;
-        --bag.qty[bag.selected];
-        it->second.push_back({p,bag.selected});
+        it->second.push_back({p,bag.slots[slot].kind});
+        bag.slots[slot].removeOne();
         changed[k]=it->second;
         return true;
     }

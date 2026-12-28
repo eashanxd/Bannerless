@@ -3,6 +3,7 @@
 #include "DayNightCycle.hpp"
 #include "Player.hpp"
 #include "World.hpp"
+#include "InventoryUI.hpp"
 
 #include <sstream>
 #include <iomanip>
@@ -93,6 +94,10 @@ int main()
     auto& bag = player.bag;
     std::string notice;
     sf::Clock messageTime;
+    InventoryUI inventory;
+    auto mouseUI = [&](sf::Vector2i pixel) {
+        return window.mapPixelToCoords(pixel,window.getDefaultView());
+    };
     while (window.isOpen())
     {
         while (const auto event = window.pollEvent())
@@ -100,36 +105,60 @@ int main()
             if (event->is<sf::Event::Closed>())
                 window.close();
 
+            if (inventory.open) {
+                if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
+                    const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
+                                       sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);
+                    inventory.click(player,mouseUI(click->position),click->button,shift);
+                }
+            }
             if (const auto *key =
                     event->getIf<sf::Event::KeyPressed>())
             {
+                using Key = sf::Keyboard::Key;
+                if (key->code == Key::Escape) {
+                    if (inventory.open) inventory.toggle();
+                    continue;
+                }
+                if (player.alive() && key->code == Key::Tab) {
+                    inventory.toggle();
+                    notice.clear();
+                    continue;
+                }
                 if (player.alive()) {
-                    using Key = sf::Keyboard::Key;
-                    const Key slots[] = {Key::Num1, Key::Num2, Key::Num3, Key::Num4};
-                    for (int i=0; i<Loot::Count; ++i)
-                        if (key->code == slots[i]) bag.selected=i;
-                    if (key->code == Key::E) {
-                        if (bag.food() < 0) {
-                            notice = "No food";
+                    const Key keys[] = {Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6};
+                    for (int i=0; i<Loot::Bag::bar; ++i)
+                        if (key->code == keys[i]) { bag.selected=i; inventory.cancel(); }
+                    if (!inventory.open && key->code == Key::E) {
+                        if (bag.food()<0) {
+                            notice="No food";
                             messageTime.restart();
                         } else player.eat();
                     }
-                    if (key->code == Key::F && world.loot.take(bag,feet(),TILE_PIXELS)) {
-                        notice = std::string("+1 ") + Loot::names[bag.selected];
-                        messageTime.restart();
+                    if (!inventory.open && key->code == Key::F) {
+                        if (const auto* item=world.loot.nearest(feet())) {
+                            const int kind=item->kind;
+                            notice=world.loot.take(bag,feet(),TILE_PIXELS)
+                                ? std::string("+1 ")+Loot::names[kind] : "Inventory full";
+                            messageTime.restart();
+                        }
                     }
                     if (key->code == Key::Q) {
-                        const auto target = feet() + player.facing()*44.f;
-                        const bool blocked = Tile(world.terrainAt(target)).isWater() ||
+                        const int slot=inventory.dropSlot(bag,mouseUI(sf::Mouse::getPosition(window)));
+                        const int kind=bag.slots[slot].kind;
+                        const auto target=feet()+player.facing()*44.f;
+                        const bool blocked=Tile(world.terrainAt(target)).isWater() ||
                             world.hasBushCover(target) ||
                             (world.resolve(player.feet(),target-feet()).travel-(target-feet())).lengthSquared()>1.f;
-                        if (!bag.qty[bag.selected]) notice = "Empty slot";
-                        else if (blocked || !world.loot.drop(bag,target,TILE_PIXELS))
-                            notice = "Face open ground";
-                        else notice = std::string("Dropped ") + Loot::names[bag.selected];
+                        if (bag.slots[slot].empty()) notice="Empty slot";
+                        else if (blocked || !world.loot.drop(bag,slot,target,TILE_PIXELS))
+                            notice="Face open ground";
+                        else notice=std::string("Dropped ")+Loot::names[kind];
+                        inventory.cancel();
                         messageTime.restart();
                     }
                 }
+                if (inventory.open) continue;
                 if (key->code == sf::Keyboard::Key::R && !player.alive())
                 {
                     player.respawn();
@@ -147,8 +176,6 @@ int main()
         // here we will check for deltatime
         const float deltatime = clock.restart().asSeconds();
 
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape))
-            window.close();
 
         if (!window.isOpen())
             break;
@@ -156,11 +183,12 @@ int main()
         // Only accelerate the world clock. Movement still uses real time.
         const bool fastTime = debug && window.hasFocus() &&
                               sf::Keyboard::isKeyPressed(sf::Keyboard::Key::F4);
-        cycle.update(deltatime * (fastTime ? 60.f : 1.f));
-        player.update(deltatime, world);
-
-        world.update(player.getPosition());
-        world.updateWildlife(deltatime, player);
+        if (!inventory.open) {
+            cycle.update(deltatime * (fastTime ? 60.f : 1.f));
+            player.update(deltatime, world);
+            world.update(player.getPosition());
+            world.updateWildlife(deltatime, player);
+        }
 
         camera.setCenter(player.getPosition());
         window.setView(camera);
@@ -194,7 +222,7 @@ int main()
         if (player.isHidden())
             window.draw(hiddenLabel);
         window.setView(camera);
-        window.draw(tileSelector);
+        if (!inventory.open) window.draw(tileSelector);
 
         if (timer.getElapsedTime().asSeconds() >= 0.5f)
         {
@@ -286,34 +314,15 @@ int main()
                                                           : sf::Color{76, 209, 137},
                   player.isExhausted() ? "Exhausted" : "Stamina");
         if (player.alive()) {
-            const auto center = window.getDefaultView().getCenter();
-            auto caption = [&](std::string text,float x,float y) {
-                label.setString(text);
-                label.setPosition({x,y});
-                window.draw(label);
-            };
-            sf::VertexArray icons(sf::PrimitiveType::Triangles);
-            sf::RectangleShape slot({102.f,42.f});
-            slot.setOutlineThickness(-2.f);
-            for (int i=0; i<Loot::Count; ++i) {
-                const float x=center.x-214.f+108.f*i;
-                slot.setPosition({x,825.f});
-                slot.setFillColor({21,28,35,222});
-                slot.setOutlineColor(i==bag.selected ? sf::Color{255,206,104} : sf::Color{74,84,90});
-                window.draw(slot);
-                Loot::icon(icons,i,{x+38.f,846.f},3.f);
-                caption(std::to_string(i+1),x+7,836);
-                caption("x"+std::to_string(bag.qty[i]),x+59,836);
+            if (!inventory.open) {
+                if (const auto* item=world.loot.nearest(feet())) {
+                    label.setString(std::string("[F] Pick up ")+Loot::names[item->kind]);
+                    label.setPosition(window.getDefaultView().getCenter()+sf::Vector2f{-84,50});
+                    window.draw(label);
+                }
             }
-            window.draw(icons, sf::RenderStates(&Loot::sheet()));
-            const int food=bag.food();
-            caption(std::string("[Q] Drop ")+Loot::names[bag.selected]+(food >= 0 ?
-                    std::string("    [E] Eat ") + Loot::names[food] : "    No food"),
-                    center.x-212,872);
-            const auto* nearItem=world.loot.nearest(feet());
-            if (nearItem) caption(std::string("[F] Pick up ")+Loot::names[nearItem->kind],center.x-84,center.y+50);
-            if (!notice.empty() && messageTime.getElapsedTime().asSeconds()<1.3f)
-                caption(notice,center.x-60,792);
+            inventory.draw(window,font,player,mouseUI(mousePixel),
+                           messageTime.getElapsedTime().asSeconds()<1.3f ? notice : "");
         }
         if (!player.alive())
         {

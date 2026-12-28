@@ -164,13 +164,14 @@ void Player::update(float deltatime, const World &world)
     sprite.setColor(hidden ? sf::Color{255, 255, 255, 85} : sf::Color::White);
     animate(dt);
 }
-void Player::eat()
+void Player::eat(int slot)
 {
     if (!alive() || hunger >= 100.f) return;
-    const int food = bag.food();
-    if (food < 0 || bag.qty[food] <= 0) return;
-    --bag.qty[food];
-    hunger = std::min(100.f, hunger + float(Loot::nutrition[food]));
+    if (slot == -1) slot = bag.food();
+    if (!bag.edible(slot)) return;
+    auto& food = bag.slots[slot];
+    hunger = std::min(100.f, hunger + float(Loot::nutrition[food.kind]));
+    food.removeOne();
     healthTimer = 0.f;
 }
 

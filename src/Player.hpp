@@ -1,5 +1,5 @@
 #pragma once
-#include "Loot.hpp"
+#include "Inventory.hpp"
 
 #include <SFML/Graphics.hpp>
 
@@ -24,7 +24,8 @@ public:
     bool alive() const { return health > 0; }
     float getHunger() const { return hunger; }
     Loot::Bag bag;
-    void eat();
+    void eat(int slot = -1);
+    const sf::Texture& portraitTexture() const { return texture; }
     void respawn();
     void takeDamage(int damage);
     [[nodiscard]] int getHealth() const { return health; }
