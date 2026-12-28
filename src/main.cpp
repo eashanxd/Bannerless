@@ -8,6 +8,9 @@
 #include <sstream>
 #include <iomanip>
 #include <cmath>
+#include <random>
+#include <string>
+#include <vector>
 
 int main()
 {
@@ -83,10 +86,38 @@ int main()
 
     sf::Text label(font, "", 15);
     label.setOutlineThickness(2.f);
-    sf::Text death(font, "You died   \n   R to respawn", 30);
-    const auto deathBounds = death.getLocalBounds();
-    death.setOrigin(deathBounds.position + deathBounds.size / 2.f);
-    death.setPosition(window.getDefaultView().getCenter());
+    const std::vector<std::string> pureRagebait{
+        "Have you tried surviving?",
+        "Skill issue.",
+        "The tutorial was optional. Apparently, so was survival.",
+        "You had one job.",
+        "Natural selection working as intended.",
+        "The difficulty is already on easy.",
+        "Your survival streak was adorable.",
+        "We genuinely didn't think you'd die here.",
+        "Even the developers survived this part.",
+        "Consider a different genre."
+    };
+    std::mt19937 deathRng{std::random_device{}()};
+    std::uniform_int_distribution<std::size_t> roll(0, pureRagebait.size() - 1);
+    std::size_t lastMessage = pureRagebait.size();
+    sf::Text death(font, "", 34);
+    auto chooseDeathMessage = [&]() {
+        auto index = roll(deathRng);
+        while (pureRagebait.size() > 1 && index == lastMessage)
+            index = roll(deathRng);
+        lastMessage = index;
+        death.setString(pureRagebait[index]);
+        const auto bounds = death.getLocalBounds();
+        death.setOrigin(bounds.position + bounds.size / 2.f);
+    };
+    const auto center = window.getDefaultView().getCenter();
+    death.setPosition(center - sf::Vector2f{0.f, 22.f});
+    sf::Text respawnHint(font, "Press R to respawn", 20);
+    respawnHint.setFillColor({247, 196, 106});
+    const auto hintBounds = respawnHint.getLocalBounds();
+    respawnHint.setOrigin(hintBounds.position + hintBounds.size / 2.f);
+    respawnHint.setPosition(center + sf::Vector2f{0.f, 26.f});
     sf::RectangleShape shade(window.getDefaultView().getSize());
     shade.setFillColor({12, 9, 15, 180});
 
@@ -183,6 +214,7 @@ int main()
                 if (key->code == sf::Keyboard::Key::R && !player.alive())
                 {
                     player.respawn();
+                    death.setString("");
                     world.update(player.getPosition());
                 }
                 if (debug && key->code == sf::Keyboard::Key::F6)
@@ -347,8 +379,11 @@ int main()
         }
         if (!player.alive())
         {
+            // Keep the same line until respawn clears it.
+            if (death.getString().isEmpty()) chooseDeathMessage();
             window.draw(shade);
             window.draw(death);
+            window.draw(respawnHint);
         }
 
         window.setView(camera);
