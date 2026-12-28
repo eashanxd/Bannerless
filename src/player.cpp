@@ -166,9 +166,15 @@ void Player::update(float deltatime, const World &world)
 }
 void Player::eat()
 {
-    if (!alive() || rations == 0 || hunger >= 100.f) return;
-    --rations;
-    hunger = std::min(100.f, hunger + 30.f);
+    if (!alive() || hunger >= 100.f) return;
+    const int food = bag.food();
+    float amount = 30.f;
+    if (food >= 0) {
+        --bag.qty[food];
+        amount = float(Loot::nutrition[food]);
+    } else if (rations > 0) --rations;
+    else return;
+    hunger = std::min(100.f, hunger + amount);
     healthTimer = 0.f;
 }
 

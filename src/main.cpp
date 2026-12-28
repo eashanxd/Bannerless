@@ -89,6 +89,10 @@ int main()
     sf::RectangleShape shade(window.getDefaultView().getSize());
     shade.setFillColor({12, 9, 15, 180});
 
+    auto feet = [&] { return sf::Vector2f{player.getPosition().x, player.feetY()}; };
+    auto& bag = player.bag;
+    std::string notice;
+    sf::Clock messageTime;
     while (window.isOpen())
     {
         while (const auto event = window.pollEvent())
@@ -99,7 +103,28 @@ int main()
             if (const auto *key =
                     event->getIf<sf::Event::KeyPressed>())
             {
-                if (key->code == sf::Keyboard::Key::E) player.eat();
+                if (player.alive()) {
+                    using Key = sf::Keyboard::Key;
+                    const Key slots[] = {Key::Num1, Key::Num2, Key::Num3, Key::Num4};
+                    for (int i=0; i<Loot::Count; ++i)
+                        if (key->code == slots[i]) bag.selected=i;
+                    if (key->code == Key::E) player.eat();
+                    if (key->code == Key::F && world.loot.take(bag,feet(),TILE_PIXELS)) {
+                        notice = std::string("+1 ") + Loot::names[bag.selected];
+                        messageTime.restart();
+                    }
+                    if (key->code == Key::Q) {
+                        const auto target = feet() + player.facing()*44.f;
+                        const bool blocked = Tile(world.terrainAt(target)).isWater() ||
+                            world.hasBushCover(target) ||
+                            (world.resolve(player.feet(),target-feet()).travel-(target-feet())).lengthSquared()>1.f;
+                        if (!bag.qty[bag.selected]) notice = "Empty slot";
+                        else if (blocked || !world.loot.drop(bag,target,TILE_PIXELS))
+                            notice = "Face open ground";
+                        else notice = std::string("Dropped ") + Loot::names[bag.selected];
+                        messageTime.restart();
+                    }
+                }
                 if (key->code == sf::Keyboard::Key::R && !player.alive())
                 {
                     player.respawn();
@@ -251,10 +276,40 @@ int main()
         };
         drawMeter(798.f, player.getHealth() / 100.f, {224, 78, 83}, "Health");
         drawMeter(824.f, player.getHunger() / 100.f, {244, 186, 73},
-                  "Hunger   [E] Eat  x" + std::to_string(player.meals()));
+                  "Hunger");
         drawMeter(850.f, staminaRatio, player.isExhausted() ? sf::Color{220, 70, 70}
                                                           : sf::Color{76, 209, 137},
                   player.isExhausted() ? "Exhausted" : "Stamina");
+        if (player.alive()) {
+            const auto center = window.getDefaultView().getCenter();
+            auto caption = [&](std::string text,float x,float y) {
+                label.setString(text);
+                label.setPosition({x,y});
+                window.draw(label);
+            };
+            sf::VertexArray icons(sf::PrimitiveType::Triangles);
+            sf::RectangleShape slot({102.f,42.f});
+            slot.setOutlineThickness(-2.f);
+            for (int i=0; i<Loot::Count; ++i) {
+                const float x=center.x-214.f+108.f*i;
+                slot.setPosition({x,825.f});
+                slot.setFillColor({21,28,35,222});
+                slot.setOutlineColor(i==bag.selected ? sf::Color{255,206,104} : sf::Color{74,84,90});
+                window.draw(slot);
+                Loot::icon(icons,i,{x+38.f,846.f},3.f);
+                caption(std::to_string(i+1),x+7,836);
+                caption("x"+std::to_string(bag.qty[i]),x+59,836);
+            }
+            window.draw(icons);
+            const int food=bag.food();
+            caption(std::string("[Q] Drop ")+Loot::names[bag.selected]+"    [E] Eat "+
+                    (food>=0 ? Loot::names[food] : "ration")+"   Rations: "+std::to_string(player.meals()),
+                    center.x-212,872);
+            const auto* nearItem=world.loot.nearest(feet());
+            if (nearItem) caption(std::string("[F] Pick up ")+Loot::names[nearItem->kind],center.x-84,center.y+50);
+            if (!notice.empty() && messageTime.getElapsedTime().asSeconds()<1.3f)
+                caption(notice,center.x-60,792);
+        }
         if (!player.alive())
         {
             window.draw(shade);

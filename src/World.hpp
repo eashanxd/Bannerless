@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "Chunk.hpp"
+#include "Loot.hpp"
 #include "Animal.hpp"
 #include "Collision.hpp"
 #include "TerrainGenerator.hpp"
@@ -37,6 +38,7 @@ class Player;
 class World
 {
 public:
+    Loot::Ground loot;
     struct Stats
     {
         std::size_t loaded{};

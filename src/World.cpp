@@ -117,6 +117,7 @@ World::Stats World::draw(sf::RenderWindow &window,
         }
     }
 
+    loot.draw(window);
     sf::Sprite sprite(vegetationTexture);
 
     constexpr int WIDTH = 32;
@@ -210,6 +211,8 @@ void World::update(sf::Vector2f playerPosition)
             auto& chunk = it->second;
             std::seed_seq key{worldSeed, unsigned(x), unsigned(y), 837u};
             std::mt19937 rng(key);
+            auto itemSeed = rng;
+            loot.load(chunk.data, itemSeed(), TILE_PIXELS);
             const unsigned count = 1 + rng() % 2;
             for (int attempt = 0; attempt < 24 && chunk.animals.size() < count; ++attempt) {
                 const int i = 3 + rng() % (Chunk::SIZE - 6);
@@ -263,6 +266,7 @@ void World::update(sf::Vector2f playerPosition)
         if (std::abs(position.x - playerChunkX) > RENDER_DISTANCE ||
             std::abs(position.y - playerChunkY) > RENDER_DISTANCE)
         {
+            loot.unload(position.x, position.y);
             it = chunks.erase(it);
         }
         else
