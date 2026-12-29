@@ -144,9 +144,8 @@ int main()
                     const bool menuWasOpen=inventory.open;
                     inventory.click(player,point,click->button,shift);
                     if (!menuWasOpen && !inventory.open && click->button==sf::Mouse::Button::Left) {
-                        const int hits=world.hitOak(window.mapPixelToCoords(click->position,camera),feet());
-                        if (hits) {
-                            notice=hits==4 ? "Apple falling!" : "Oak hit  "+std::to_string(hits)+" / 4";
+                        if (world.hitOak(window.mapPixelToCoords(click->position,camera),feet())) {
+                            notice="Apple falling!";
                             messageTime.restart();
                         }
                     }
@@ -372,14 +371,10 @@ int main()
         if (player.alive()) {
             if (!inventory.open) {
                 if (aimOak) {
-                    const int seconds=world.oakSecondsLeft(*aimOak);
-                    if (seconds>0) {
-                        std::ostringstream countdown;
-                        countdown << "Apples in " << seconds/60 << ':' << std::setfill('0')
-                                  << std::setw(2) << seconds%60;
-                        label.setString(countdown.str());
-                    } else label.setString("[Left click] Hit oak");
-                    label.setPosition(window.getDefaultView().getCenter()+sf::Vector2f{-90,78});
+                    label.setString(world.oakReady(*aimOak) ? "hit the oak" : "no apples yet");
+                    const auto bounds=label.getLocalBounds();
+                    label.setPosition(window.getDefaultView().getCenter()+
+                                      sf::Vector2f{-bounds.size.x/2.f-bounds.position.x,78.f});
                     window.draw(label);
                 }
                 if (const auto* item=world.loot.nearest(feet())) {

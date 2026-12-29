@@ -48,15 +48,9 @@ public:
             // The terrain generator uses both grass and moss in woodlands.
             const bool forest = t.getType()==TileType::ForestGrass ||
                                 t.getType()==TileType::Moss;
-            const bool nearOak = std::any_of(plants.begin(),plants.end(),[&](const auto& v){
-                return v.getType()==VegetationType::Oak &&
-                       (site-v.getPosition()).lengthSquared()<=9.f;
-            });
             int kind = (rng()%2 || t.getType()==TileType::Gravel ||
                         t.getType()==TileType::RockyGrass) ? Stone : Stick;
-            if (nearOak && forest) kind = rng()%2 ? Apple : Berries;
-            else if (nearOak && rng()%2) kind = Apple;
-            else if (forest && rng()%2) kind = Berries;
+            if (forest && rng()%2) kind = Berries;
             list.push_back({p,kind});
         }
     }

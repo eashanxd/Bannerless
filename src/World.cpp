@@ -370,26 +370,27 @@ sf::Vector2f World::landingPoint(sf::Vector2f base, sf::Vector2f feet) const
     return base+sf::Vector2f{0,16};
 }
 
-int World::oakSecondsLeft(sf::Vector2f base) const
+bool World::oakReady(sf::Vector2f base) const
 {
     const auto it=oaks.find(oakKey(base));
-    return it==oaks.end() ? 0 : static_cast<int>(std::ceil(it->second.cooldown));
+    return it==oaks.end() || it->second.cooldown<=0.0;
 }
 
-int World::hitOak(sf::Vector2f cursor, sf::Vector2f feet)
+bool World::hitOak(sf::Vector2f cursor, sf::Vector2f feet)
 {
     const auto target=oakAt(cursor,feet);
-    if (!target) return 0;
+    if (!target) return false;
     auto& oak=oaks[oakKey(*target)];
-    if (oak.cooldown>0.0) return 0;
+    if (oak.cooldown>0.0) return false;
     oak.shake=0.25f;
-    if (++oak.hits<4) return oak.hits;
-    oak.hits=0;
+    // Roll once per harvest. Subsequent hits use the same target.
+    if (!oak.hitsLeft) oak.hitsLeft=std::uniform_int_distribution<int>(1,4)(oakRng);
+    if (--oak.hitsLeft>0) return false;
     oak.cooldown=oakCooldownSeconds;
     const auto end=landingPoint(*target,feet);
     const auto start=*target+sf::Vector2f{end.x<target->x ? -21.f : 21.f,-94.f};
     apples.push_back({start,end});
-    return 4;
+    return true;
 }
 
 sf::Vector2f World::FallingApple::position() const
@@ -408,7 +409,7 @@ void World::updateApples(float dt)
         auto& oak=it->second;
         oak.shake=std::max(0.f,oak.shake-dt);
         oak.cooldown=std::max(0.0,oak.cooldown-dt);
-        if (!oak.hits && !oak.shake && !oak.cooldown) it=oaks.erase(it);
+        if (!oak.hitsLeft && !oak.shake && !oak.cooldown) it=oaks.erase(it);
         else ++it;
     }
     for (auto it=apples.begin();it!=apples.end();) {

@@ -29,8 +29,8 @@ void help(Box box,Text text,sf::Vector2f mouse) {
     text("[H]  Close",875,163,17,gold);
     box(185,211,815,152,{32,25,21});
     text("FINDING FOOD",206,225,17,gold);
-    text("1   Look for berries in forests and apples near oak trees.",206,255,17,cream);
-    text("2   Stand near an oak and left-click it four times to shake an apple loose.",206,288,17,cream);
+    text("1   Gather berries in forests. Apples only come from oak trees.",206,255,17,cream);
+    text("2   Hover over a nearby oak and left-click until an apple falls.",206,288,17,cream);
     text("3   Once it lands, press F to pick it up. Press E to eat.",206,321,17,cream);
     auto line=[&](float x,int row,const char* key,const char* action) {
         const float y=424.f+row*37;

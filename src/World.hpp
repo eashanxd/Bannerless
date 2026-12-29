@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <random>
 #include <cstddef>
 
 #include "Chunk.hpp"
@@ -58,8 +59,8 @@ public:
 
     void update(sf::Vector2f playerPosition);
     std::optional<sf::Vector2f> oakAt(sf::Vector2f cursor, sf::Vector2f feet) const;
-    int oakSecondsLeft(sf::Vector2f base) const;
-    int hitOak(sf::Vector2f cursor, sf::Vector2f feet);
+    bool oakReady(sf::Vector2f base) const;
+    bool hitOak(sf::Vector2f cursor, sf::Vector2f feet);
     void updateApples(float dt);
     void updateWildlife(float dt, const Player& player);
 
@@ -90,7 +91,8 @@ private:
     std::uint32_t worldSeed;
     const sf::Image plantMask = vegetationTexture.copyToImage();
     static constexpr double oakCooldownSeconds = 120.0;
-    struct OakState { int hits{}; float shake{}; double cooldown{}; };
+    std::mt19937 oakRng{std::random_device{}()};
+    struct OakState { int hitsLeft{}; float shake{}; double cooldown{}; };
     using OakKey = std::pair<int,int>;
     static OakKey oakKey(sf::Vector2f p) { return {int(p.x),int(p.y)}; }
     std::map<OakKey,OakState> oaks;
