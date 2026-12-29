@@ -13,7 +13,7 @@ inline constexpr const char* category(int kind) {
 }
 inline constexpr const char* notes[] = {
     "Foraged in woodland.", "Found near oak trees.",
-    "Dry wood for crafting.", "A crafting material.",
+    "A dry fallen branch.", "A small loose rock.",
     "A bound stone head.", "A pointed stone tool.", "A sharp hunting spear.",
     "Kindling and stones.", "A small flint blade."
 };

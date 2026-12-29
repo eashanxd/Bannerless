@@ -140,7 +140,16 @@ int main()
                 if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
                     const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
                                        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);
-                    inventory.click(player,mouseUI(click->position),click->button,shift);
+                    const auto point=mouseUI(click->position);
+                    const bool menuWasOpen=inventory.open;
+                    inventory.click(player,point,click->button,shift);
+                    if (!menuWasOpen && !inventory.open && click->button==sf::Mouse::Button::Left) {
+                        const int hits=world.hitOak(window.mapPixelToCoords(click->position,camera),feet());
+                        if (hits) {
+                            notice=hits==4 ? "Apple falling!" : "Oak hit  "+std::to_string(hits)+" / 4";
+                            messageTime.restart();
+                        }
+                    }
                 }
             }
             if (const auto *key =
@@ -156,21 +165,12 @@ int main()
                     notice.clear();
                     continue;
                 }
-                if (player.alive() && key->code == Key::G && !inventory.helpOpen) {
-                    inventory.crafting.tracking=!inventory.crafting.tracking;
-                    continue;
-                }
-                if (player.alive() && key->code == Key::C) {
-                    inventory.switchPage();
-                    notice.clear();
-                    continue;
-                }
                 if (player.alive() && key->code == Key::Tab) {
                     inventory.toggle();
                     notice.clear();
                     continue;
                 }
-                if (inventory.crafting.active || inventory.helpOpen) continue;
+                if (inventory.helpOpen) continue;
                 if (player.alive()) {
                     const Key keys[] = {Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6};
                     for (int i=0; i<Loot::Bag::bar; ++i)
@@ -241,6 +241,7 @@ int main()
             player.update(deltatime, world);
             world.update(player.getPosition());
             world.updateWildlife(deltatime, player);
+            world.updateApples(deltatime);
         }
 
         camera.setCenter(player.getPosition());
@@ -275,7 +276,9 @@ int main()
         if (player.isHidden())
             window.draw(hiddenLabel);
         window.setView(camera);
-        if (!inventory.open) window.draw(tileSelector);
+        const auto aimOak = player.alive() && !inventory.open
+            ? world.oakAt(mouseWorld,feet()) : std::nullopt;
+        if (!inventory.open && !aimOak) window.draw(tileSelector);
 
         if (timer.getElapsedTime().asSeconds() >= 0.5f)
         {
@@ -368,6 +371,17 @@ int main()
                   player.isExhausted() ? "Exhausted" : "Stamina");
         if (player.alive()) {
             if (!inventory.open) {
+                if (aimOak) {
+                    const int seconds=world.oakSecondsLeft(*aimOak);
+                    if (seconds>0) {
+                        std::ostringstream countdown;
+                        countdown << "Apples in " << seconds/60 << ':' << std::setfill('0')
+                                  << std::setw(2) << seconds%60;
+                        label.setString(countdown.str());
+                    } else label.setString("[Left click] Hit oak");
+                    label.setPosition(window.getDefaultView().getCenter()+sf::Vector2f{-90,78});
+                    window.draw(label);
+                }
                 if (const auto* item=world.loot.nearest(feet())) {
                     label.setString(std::string("[F] Pick up ")+Loot::names[item->kind]);
                     label.setPosition(window.getDefaultView().getCenter()+sf::Vector2f{-84,50});

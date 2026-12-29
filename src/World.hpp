@@ -3,6 +3,8 @@
 #include <SFML/Graphics.hpp>
 #include <unordered_map>
 #include <functional>
+#include <map>
+#include <optional>
 #include <cstddef>
 
 #include "Chunk.hpp"
@@ -55,6 +57,10 @@ public:
     explicit World(std::uint32_t seed);
 
     void update(sf::Vector2f playerPosition);
+    std::optional<sf::Vector2f> oakAt(sf::Vector2f cursor, sf::Vector2f feet) const;
+    int oakSecondsLeft(sf::Vector2f base) const;
+    int hitOak(sf::Vector2f cursor, sf::Vector2f feet);
+    void updateApples(float dt);
     void updateWildlife(float dt, const Player& player);
 
     TileType terrainAt(sf::Vector2f point) const;
@@ -82,6 +88,21 @@ private:
     sf::Texture rabbitTexture{"assets/sprites/rabbit.png"};
     sf::Texture deerTexture{"assets/sprites/deer.png"};
     std::uint32_t worldSeed;
+    const sf::Image plantMask = vegetationTexture.copyToImage();
+    static constexpr double oakCooldownSeconds = 120.0;
+    struct OakState { int hits{}; float shake{}; double cooldown{}; };
+    using OakKey = std::pair<int,int>;
+    static OakKey oakKey(sf::Vector2f p) { return {int(p.x),int(p.y)}; }
+    std::map<OakKey,OakState> oaks;
+    struct FallingApple {
+        sf::Vector2f start, end;
+        float age{};
+        static constexpr float fall = 0.52f, bounce = 0.22f;
+        sf::Vector2f position() const;
+    };
+    std::vector<FallingApple> apples;
+    sf::Vector2f landingPoint(sf::Vector2f base, sf::Vector2f feet) const;
+    void drawApples(sf::RenderWindow& window) const;
 
     struct RenderChunk
     {

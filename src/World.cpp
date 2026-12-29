@@ -172,11 +172,20 @@ World::Stats World::draw(sf::RenderWindow &window,
         const int id = static_cast<int>(plant->getType());
         sprite.setTextureRect({{(id % COLUMNS) * WIDTH, (id / COLUMNS) * HEIGHT},
                                {WIDTH, HEIGHT}});
+        sprite.setRotation(sf::degrees(0.f));
+        if (plant->getType()==VegetationType::Oak) {
+            auto it=oaks.find(oakKey(base));
+            if (it!=oaks.end() && it->second.shake>0.f) {
+                const float t=1.f-it->second.shake/0.25f;
+                sprite.setRotation(sf::degrees(4.f*(1.f-t)*std::sin(12.56637f*t)));
+            }
+        }
         sprite.setPosition(base);
         window.draw(sprite);
         ++stats.plantDraws;
     }
     while (next != actors.end()) drawNext();
+    drawApples(window);
     return stats;
 }
 
@@ -322,4 +331,100 @@ Motion World::resolve(sf::FloatRect feet, sf::Vector2f delta) const
         }
     }
     return slide(feet, delta, nearby);
+}
+std::optional<sf::Vector2f> World::oakAt(sf::Vector2f cursor, sf::Vector2f feet) const
+{
+    // Match the frontmost opaque vegetation pixel, not the empty atlas corners.
+    const Vegetation* front=nullptr;
+    sf::Vector2f base{};
+    for (const auto& entry:chunks) {
+        for (const auto& plant:entry.second.data.getVegetation()) {
+            const auto p=plant.getPosition()*TILE_PIXELS;
+            const auto local=(cursor-p)/float(TILE_SCALE)+sf::Vector2f{16,48};
+            if (local.x<0 || local.x>=32 || local.y<0 || local.y>=48) continue;
+            if (front && (p.y<base.y || (p.y==base.y && p.x<base.x))) continue;
+            const unsigned id=static_cast<unsigned>(plant.getType());
+            if (!plantMask.getPixel({(id%4)*32+unsigned(local.x),(id/4)*48+unsigned(local.y)}).a)
+                continue;
+            front=&plant;
+            base=p;
+        }
+    }
+    if (!front || front->getType()!=VegetationType::Oak ||
+        (base-feet).lengthSquared()>84.f*84.f) return std::nullopt;
+    return base;
+}
+
+sf::Vector2f World::landingPoint(sf::Vector2f base, sf::Vector2f feet) const
+{
+    const float side=feet.x<base.x ? 1.f : -1.f;
+    const sf::Vector2f choices[]={{40*side,25},{-40*side,25},{0,44},
+                                  {47*side,0},{-47*side,0},{0,22}};
+    for (auto offset:choices) {
+        const auto p=base+offset;
+        if (Tile(terrainAt(p)).isWater() || hasBushCover(p)) continue;
+        if (const auto* item=loot.nearest(p))
+            if ((item->pos-p).lengthSquared()<24.f*24.f) continue;
+        return p;
+    }
+    return base+sf::Vector2f{0,16};
+}
+
+int World::oakSecondsLeft(sf::Vector2f base) const
+{
+    const auto it=oaks.find(oakKey(base));
+    return it==oaks.end() ? 0 : static_cast<int>(std::ceil(it->second.cooldown));
+}
+
+int World::hitOak(sf::Vector2f cursor, sf::Vector2f feet)
+{
+    const auto target=oakAt(cursor,feet);
+    if (!target) return 0;
+    auto& oak=oaks[oakKey(*target)];
+    if (oak.cooldown>0.0) return 0;
+    oak.shake=0.25f;
+    if (++oak.hits<4) return oak.hits;
+    oak.hits=0;
+    oak.cooldown=oakCooldownSeconds;
+    const auto end=landingPoint(*target,feet);
+    const auto start=*target+sf::Vector2f{end.x<target->x ? -21.f : 21.f,-94.f};
+    apples.push_back({start,end});
+    return 4;
+}
+
+sf::Vector2f World::FallingApple::position() const
+{
+    if (age<fall) {
+        const float t=age/fall;
+        return {start.x+(end.x-start.x)*t, start.y+(end.y-start.y)*t*t};
+    }
+    const float t=std::min(1.f,(age-fall)/bounce);
+    return end-sf::Vector2f{0,44.f*t*(1.f-t)};
+}
+
+void World::updateApples(float dt)
+{
+    for (auto it=oaks.begin();it!=oaks.end();) {
+        auto& oak=it->second;
+        oak.shake=std::max(0.f,oak.shake-dt);
+        oak.cooldown=std::max(0.0,oak.cooldown-dt);
+        if (!oak.hits && !oak.shake && !oak.cooldown) it=oaks.erase(it);
+        else ++it;
+    }
+    for (auto it=apples.begin();it!=apples.end();) {
+        it->age+=dt;
+        // If the player respawned far away, wait for the landing chunk to reload.
+        if (it->age>=FallingApple::fall+FallingApple::bounce &&
+            loot.landApple(it->end,TILE_PIXELS)) it=apples.erase(it);
+        else ++it;
+    }
+}
+
+void World::drawApples(sf::RenderWindow& window) const
+{
+    if (apples.empty()) return;
+    sf::VertexArray mesh(sf::PrimitiveType::Triangles);
+    for (const auto& apple:apples)
+        Loot::icon(mesh,Loot::Apple,apple.position(),3.f);
+    window.draw(mesh,sf::RenderStates(&Loot::sheet()));
 }

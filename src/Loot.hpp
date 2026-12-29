@@ -81,6 +81,14 @@ public:
         changed[k]=list;
         return true;
     }
+    bool landApple(sf::Vector2f p,float tile) {
+        const auto k=key(p,tile);
+        auto it=active.find(k);
+        if (it==active.end()) return false;
+        it->second.push_back({p,Apple});
+        changed[k]=it->second;
+        return true;
+    }
     bool drop(Bag& bag,int slot,sf::Vector2f p,float tile) {
         if (slot < 0 || slot >= Bag::size || bag.slots[slot].empty()) return false;
         auto k=key(p,tile);
