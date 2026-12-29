@@ -4,6 +4,8 @@
 #include "Player.hpp"
 #include "World.hpp"
 #include "InventoryUI.hpp"
+#include "Minimap.hpp"
+#include "WaterPrompt.hpp"
 
 #include <sstream>
 #include <iomanip>
@@ -32,6 +34,7 @@ int main()
     constexpr std::uint32_t WORLD_SEED = 42;
 
     World world(WORLD_SEED);
+    Minimap minimap(WORLD_SEED);
 
     // we here add the debugger console
     sf::Font font("C:/Windows/Fonts/consola.ttf");
@@ -45,10 +48,10 @@ int main()
     hiddenLabel.setPosition(window.getDefaultView().getCenter() - sf::Vector2f{0.f, 57.f});
 
     sf::Text text(font, "", 16);
-    text.setPosition({20.f, 16.f});
+    text.setPosition({20.f, 166.f});
 
     sf::RectangleShape panel({360.f, 262.f});
-    panel.setPosition({10.f, 10.f});
+    panel.setPosition({10.f, 160.f});
     panel.setFillColor({12, 18, 27, 215});
 
     bool debug = false;
@@ -70,18 +73,20 @@ int main()
     world.update(player.getPosition());
     sf::Clock clock;
 
-    // Stamina HUD
+    // One shared frame for the entire stats panel.
+    sf::Texture frameTexture("assets/sprites/royal-stats.png");
+    frameTexture.setSmooth(true);
+    sf::Sprite statsFrame(frameTexture);
+    statsFrame.setPosition({8.f, 3.f});
+    const auto frameSize = frameTexture.getSize();
+    statsFrame.setScale({360.f / frameSize.x, 160.f / frameSize.y});
     constexpr float barWidth = 200.f;
     constexpr float barHeight = 14.f;
 
     sf::RectangleShape staminaBackground({barWidth, barHeight});
-    staminaBackground.setPosition({25.f, 850.f});
-    staminaBackground.setFillColor({35, 35, 35, 220});
-    staminaBackground.setOutlineThickness(2.f);
-    staminaBackground.setOutlineColor({15, 15, 15});
+    staminaBackground.setFillColor({69, 49, 42});
 
     sf::RectangleShape staminaBar({barWidth, barHeight});
-    staminaBar.setPosition({25.f, 850.f});
     staminaBar.setFillColor({76, 209, 137});
 
     sf::Text label(font, "", 15);
@@ -126,6 +131,7 @@ int main()
     std::string notice;
     sf::Clock messageTime;
     InventoryUI inventory;
+    bool holdingDrink=false;
     auto mouseUI = [&](sf::Vector2i pixel) {
         return window.mapPixelToCoords(pixel,window.getDefaultView());
     };
@@ -136,12 +142,21 @@ int main()
             if (event->is<sf::Event::Closed>())
                 window.close();
 
+            if (event->is<sf::Event::FocusLost>()) holdingDrink=false;
+            if (const auto* up=event->getIf<sf::Event::MouseButtonReleased>()) {
+                if (up->button==sf::Mouse::Button::Right) {
+                    holdingDrink=false;
+                    player.drink(0,false);
+                }
+            }
             if (player.alive()) {
                 if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
                     const bool shift = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
                                        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);
                     const auto point=mouseUI(click->position);
                     const bool menuWasOpen=inventory.open;
+                    if (click->button==sf::Mouse::Button::Right && !menuWasOpen)
+                        holdingDrink=player.nearWater(world,window.mapPixelToCoords(click->position,camera));
                     inventory.click(player,point,click->button,shift);
                     if (!menuWasOpen && !inventory.open && click->button==sf::Mouse::Button::Left) {
                         if (world.hitOak(window.mapPixelToCoords(click->position,camera),feet())) {
@@ -157,6 +172,10 @@ int main()
                 using Key = sf::Keyboard::Key;
                 if (key->code == Key::Escape) {
                     if (inventory.open) inventory.toggle();
+                    continue;
+                }
+                if (player.alive() && !inventory.open && key->code == Key::M) {
+                    minimap.visible=!minimap.visible;
                     continue;
                 }
                 if (player.alive() && key->code == Key::H) {
@@ -252,6 +271,18 @@ int main()
 
         const sf::Vector2f mouseWorld =
             window.mapPixelToCoords(mousePixel);
+
+        const bool waterTarget=!inventory.open && window.hasFocus() &&
+                               player.nearWater(world,mouseWorld);
+        if (!waterTarget || !player.still() ||
+            !sf::Mouse::isButtonPressed(sf::Mouse::Button::Right)) holdingDrink=false;
+        const float beforeDrink=player.getThirst();
+        const bool drank=player.drink(deltatime,holdingDrink);
+        if (drank) {
+            holdingDrink=false;
+            notice="Thirst +"+std::to_string(int(std::round(player.getThirst()-beforeDrink)));
+            messageTime.restart();
+        }
 
         const int mouseTileX = static_cast<int>(
             std::floor(mouseWorld.x / TILE_PIXELS));
@@ -350,22 +381,33 @@ int main()
         // Draw HUD
         window.setView(window.getDefaultView());
 
+        window.draw(statsFrame);
+        if (player.alive() && !inventory.open)
+            minimap.draw(window,world,feet(),player.facing(),font);
+        sf::Text statName(font, "", 15);
+        statName.setFillColor({255, 231, 180});
         auto drawMeter = [&](float y, float fraction, sf::Color color, const std::string& name)
         {
-            staminaBackground.setPosition({25.f, y});
-            staminaBar.setPosition({25.f, y});
+            staminaBackground.setPosition({36.f, y});
+            staminaBar.setPosition({36.f, y});
             staminaBar.setSize({barWidth * fraction, barHeight});
             staminaBar.setFillColor(color);
             window.draw(staminaBackground);
             window.draw(staminaBar);
-            label.setPosition({237.f, y - 3.f});
-            label.setString(name);
-            window.draw(label);
+            statName.setPosition({249.f, y - 3.f});
+            statName.setString(name);
+            window.draw(statName);
         };
-        drawMeter(798.f, player.getHealth() / 100.f, {224, 78, 83}, "Health");
-        drawMeter(824.f, player.getHunger() / 100.f, {244, 186, 73},
+        drawMeter(37.f, player.getHealth() / 100.f, {224, 78, 83}, "Health");
+        drawMeter(63.f, player.getHunger() / 100.f, {244, 186, 73},
                   "Hunger");
-        drawMeter(850.f, staminaRatio, player.isExhausted() ? sf::Color{220, 70, 70}
+        const float thirst=player.getThirst();
+        const auto waterColor=thirst<=10 ? sf::Color{244,75,70} :
+                              thirst<=25 ? sf::Color{255,160,63} : sf::Color{84,188,249};
+        drawMeter(89.f,thirst/100.f,waterColor,thirst<=0 ? "Dehydrated" : "Thirst");
+        if (waterTarget && !drank && !aimOak && thirst<100.f)
+            waterPrompt(window,font,player.drinkProgress(),player.still());
+        drawMeter(115.f, staminaRatio, player.isExhausted() ? sf::Color{220, 70, 70}
                                                           : sf::Color{76, 209, 137},
                   player.isExhausted() ? "Exhausted" : "Stamina");
         if (player.alive()) {

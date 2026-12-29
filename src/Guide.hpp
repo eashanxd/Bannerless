@@ -28,12 +28,12 @@ void help(Box box,Text text,sf::Vector2f mouse) {
     box(842,154,158,40,{67,49,36},closeHelp().contains(mouse)?cream:gold);
     text("[H]  Close",875,163,17,gold);
     box(185,211,815,152,{32,25,21});
-    text("FINDING FOOD",206,225,17,gold);
+    text("FOOD & WATER",206,225,17,gold);
     text("1   Gather berries in forests. Apples only come from oak trees.",206,255,17,cream);
     text("2   Hover over a nearby oak and left-click until an apple falls.",206,288,17,cream);
     text("3   Once it lands, press F to pick it up. Press E to eat.",206,321,17,cream);
     auto line=[&](float x,int row,const char* key,const char* action) {
-        const float y=424.f+row*37;
+        const float y=420.f+row*33;
         text(key,x,y,16,gold);
         text(action,x+124,y,16,cream);
     };
@@ -45,6 +45,7 @@ void help(Box box,Text text,sf::Vector2f mouse) {
     line(188,4,"1 - 6","Select hotbar slot");
     line(188,5,"E","Eat available food");
     line(188,6,"Q","Drop one item");
+    line(188,7,"M","Toggle minimap");
     text("INVENTORY & MENUS",600,383,18,muted);
     line(600,0,"Tab","Open or close inventory");
     line(600,1,"Hover","Inspect an item");
@@ -54,6 +55,6 @@ void help(Box box,Text text,sf::Vector2f mouse) {
     line(600,5,"H","Toggle this guide");
     line(600,6,"Esc","Close the current menu");
     box(185,691,815,1,{122,91,61});
-    text("Keep an eye on hunger. Rest with at least 60 hunger to recover health.",188,709,17,muted);
+    text("Stand still near water. Aim at it and hold right-click for 2s to drink.",188,709,17,muted);
 }
 }

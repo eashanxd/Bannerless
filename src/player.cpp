@@ -53,7 +53,14 @@ void Player::animate(float dt)
 
 void Player::draw(sf::RenderWindow &window) const
 {
-    window.draw(sprite);
+    if (drinkProgress()>0) {
+        // Lean from the feet and take two small sips.
+        auto pose=sprite;
+        const float lean=std::sin(3.14159265f*drinkProgress())*
+                         (10.f-3.f*std::cos(12.56637f*drinkProgress()));
+        pose.setRotation(sf::degrees(intent.x<0 ? -lean : lean));
+        window.draw(pose);
+    } else window.draw(sprite);
 }
 
 void Player::update(float deltatime, const World &world)
@@ -91,7 +98,7 @@ void Player::update(float deltatime, const World &world)
     if (direction.lengthSquared() > 0.f)
     {
         intent = direction.normalized();
-        const bool shift = !exhausted && stamina > 0.f &&
+        const bool shift = water.canSprint() && !exhausted && stamina > 0.f &&
                            (sf::Keyboard::isKeyPressed(Key::LShift) ||
                             sf::Keyboard::isKeyPressed(Key::RShift));
         const sf::Vector2f start{ground.x, feetY()};
@@ -123,7 +130,7 @@ void Player::update(float deltatime, const World &world)
 
         if (regenTimer <= 0.f)
         {
-            stamina += staminaRegen * recoveryTime * (hunger > 0.f ? 1.f : 0.5f);
+            stamina += staminaRegen * recoveryTime * water.recovery() * (hunger > 0.f ? 1.f : 0.5f);
             stamina = std::min(maxStamina, stamina);
         }
     }
@@ -137,6 +144,9 @@ void Player::update(float deltatime, const World &world)
         exhausted = false;
     }
 
+    // Keep starvation and dehydration on independent damage clocks.
+    const int dehydration=water.tick(dt,moved,running);
+    if (dehydration) health=std::max(0,health-dehydration);
     const float drain = running ? 0.28f : moved ? 0.14f : 0.06f;
     hunger = std::max(0.f, hunger - drain * dt);
     if (hunger <= 0.f)
@@ -144,7 +154,7 @@ void Player::update(float deltatime, const World &world)
         healthTimer += dt;
         if (healthTimer >= 2.f) takeDamage(2);
     }
-    else if (!moved && !jumping && hunger >= 60.f && health < 100)
+    else if (!moved && !jumping && water.value()>0 && hunger >= 60.f && health < 100)
     {
         healthTimer += dt;
         if (healthTimer >= 2.f)
@@ -164,6 +174,19 @@ void Player::update(float deltatime, const World &world)
     sprite.setColor(hidden ? sf::Color{255, 255, 255, 85} : sf::Color::White);
     animate(dt);
 }
+bool Player::nearWater(const World& world,sf::Vector2f cursor) const
+{
+    const auto offset=cursor-sf::Vector2f{ground.x,feetY()};
+    constexpr float reach=World::TILE_PIXELS*1.75f;
+    return alive() && offset.lengthSquared()<=reach*reach &&
+           Tile(world.terrainAt(cursor)).isWater();
+}
+
+bool Player::drink(float dt,bool holding)
+{
+    return water.drink(std::clamp(dt,0.f,0.1f),alive() && still() && holding);
+}
+
 void Player::eat(int slot)
 {
     if (!alive() || hunger >= 100.f) return;
@@ -183,6 +206,7 @@ void Player::respawn()
     normal = {};
     health = 100;
     hunger = 100.f;
+    water = {};
     stamina = maxStamina;
     healthTimer = regenTimer = walkTime = 0.f;
     jumpTime = jumpDuration;

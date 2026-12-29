@@ -1,4 +1,5 @@
 #pragma once
+#include "Hydration.hpp"
 #include "Inventory.hpp"
 
 #include <SFML/Graphics.hpp>
@@ -23,6 +24,11 @@ public:
     float feetY() const { return getPosition().y + 25.f; }
     bool alive() const { return health > 0; }
     float getHunger() const { return hunger; }
+    float getThirst() const { return water.value(); }
+    float drinkProgress() const { return water.progress(); }
+    bool still() const { return !moved && jumpTime>=jumpDuration; }
+    bool nearWater(const World& world,sf::Vector2f cursor) const;
+    bool drink(float dt,bool holding);
     Loot::Bag bag;
     void eat(int slot = -1);
     const sf::Texture& portraitTexture() const { return texture; }
@@ -51,6 +57,7 @@ private:
     static constexpr float walkSpeed = 210.f, runSpeed = 360.f;
 
     static constexpr float jumpCost = 15.f;
+    Hydration water;
     float hunger{100.f}, healthTimer{};
     int health{100};
     float stamina{100.f};
