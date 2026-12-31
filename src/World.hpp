@@ -11,6 +11,7 @@
 #include "Chunk.hpp"
 #include "Loot.hpp"
 #include "Animal.hpp"
+#include "Tiger.hpp"
 #include "Collision.hpp"
 #include "TerrainGenerator.hpp"
 
@@ -42,6 +43,7 @@ class World
 {
 public:
     Loot::Ground loot;
+    Tiger tiger;
     struct Stats
     {
         std::size_t loaded{};

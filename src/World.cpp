@@ -117,6 +117,7 @@ World::Stats World::draw(sf::RenderWindow &window,
         }
     }
 
+
     loot.draw(window);
     sf::Sprite sprite(vegetationTexture);
 
@@ -146,8 +147,9 @@ World::Stats World::draw(sf::RenderWindow &window,
 
     // Merge the player and nearby animals into the vegetation depth order.
     sf::Sprite bunny(rabbitTexture), deer(deerTexture);
-    struct Actor { float y; const Animal* animal; };
+    struct Actor { float y; const Animal* animal; bool predator=false; };
     std::vector<Actor> actors{{actor.feetY(), nullptr}};
+    if (tiger.active) actors.push_back({tiger.pos.y,nullptr,true});
     for (const auto& entry : chunks)
         for (const auto& animal : entry.second.animals) {
             const auto p = animal.position();
@@ -162,6 +164,7 @@ World::Stats World::draw(sf::RenderWindow &window,
     auto next = actors.begin();
     auto drawNext = [&]() {
         if (next->animal) next->animal->draw(window, next->animal->isDeer() ? deer : bunny);
+        else if (next->predator) tiger.draw(window);
         else actor.draw(window);
         ++next;
     };
@@ -429,3 +432,4 @@ void World::drawApples(sf::RenderWindow& window) const
         Loot::icon(mesh,Loot::Apple,apple.position(),3.f);
     window.draw(mesh,sf::RenderStates(&Loot::sheet()));
 }
+

@@ -28,6 +28,7 @@ add_executable(MyGame
     src/TerrainGenerator.cpp
     src/Vegetation.cpp
     src/Animal.cpp
+    src/Tiger.cpp
 )
 
 target_link_libraries(MyGame PRIVATE SFML::Graphics)

@@ -232,6 +232,7 @@ int main()
                 if (key->code == sf::Keyboard::Key::R && !player.alive())
                 {
                     player.respawn();
+                    world.tiger = {};
                     death.setString("");
                     world.update(player.getPosition());
                 }
@@ -260,6 +261,23 @@ int main()
             world.update(player.getPosition());
             world.updateWildlife(deltatime, player);
             world.updateApples(deltatime);
+            if (player.alive()) {
+                auto clear = [&](sf::Vector2f from, sf::Vector2f to) {
+                    for (float x : {-14.f,14.f})
+                        for (float y : {-8.f,0.f}) {
+                            auto tile=world.terrainAt(to+sf::Vector2f{x,y});
+                            if (Tile(tile).isWater() || tile==TileType::LilyPad) return false;
+                        }
+                    sf::FloatRect paws{from-sf::Vector2f{14,8},{28,8}};
+                    auto step=to-from;
+                    if (step==sf::Vector2f{}) step={.01f,0};
+                    return world.resolve(paws,step).normal==sf::Vector2f{};
+                };
+                world.tiger.populate(deltatime, feet(), WORLD_SEED,
+                    [&](sf::Vector2f p) { return world.terrainAt(p)==TileType::ForestGrass; }, clear);
+                int bite = world.tiger.update(deltatime, feet(), player.isHidden(), clear);
+                if (bite) player.takeDamage(bite);
+            }
         }
 
         camera.setCenter(player.getPosition());
