@@ -28,7 +28,7 @@ public:
     float drinkProgress() const { return water.progress(); }
     bool still() const { return !moved && jumpTime>=jumpDuration; }
     bool nearWater(const World& world,sf::Vector2f cursor) const;
-    bool drink(float dt,bool holding);
+    bool drink(float dt,bool holding,Hydration::Source source);
     Loot::Bag bag;
     void eat(int slot = -1);
     const sf::Texture& portraitTexture() const { return texture; }

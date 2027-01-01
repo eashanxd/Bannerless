@@ -1,6 +1,9 @@
 #pragma once
+#include "CraftingUI.hpp"
+#include "FurnaceUI.hpp"
 #include "Loot.hpp"
 #include "Guide.hpp"
+#include "Construction.hpp"
 #include "Player.hpp"
 
 class InventoryUI {
@@ -11,13 +14,16 @@ class InventoryUI {
     }
 public:
     bool open = false;
+    CraftingUI tools;
+    FurnaceUI smelter;
+    bool building=false, atTable=false, construction=false;
     bool helpOpen = false;
     void help() {
         if (helpOpen) { toggle(); return; }
         open = helpOpen = true;
         cancel();
     }
-    void toggle() { open = !open; helpOpen = false; picked = -1; }
+    void toggle() { smelter={}; tools.active=false; construction=atTable=building=false; open = !open; helpOpen = false; picked = -1; }
     void cancel() { picked = -1; }
     static int hit(sf::Vector2f p) {
         for (int i=0; i<Bag::size; ++i)
@@ -33,7 +39,7 @@ public:
         if (!open) {
             if (button!=sf::Mouse::Button::Left) return;
             if (Guide::shortcut(0).contains(point)) toggle();
-            else if (Guide::shortcut(1).contains(point)) help();
+            else if (Guide::shortcut(2).contains(point)) help();
             return;
         }
         if (helpOpen) {
@@ -80,6 +86,22 @@ public:
             box(153,139,894,636,{8,6,5,155});
             box(145,130,894,636,{42,31,27},{179,131,71});
             box(155,140,874,616,{48,36,30},{94,69,48});
+            if (smelter.station) { smelter.draw(out,bag,mouse,box,text); return; }
+            if (building) {
+                if (tools.active) { tools.draw(out,bag,mouse,box,text); return; }
+                if (construction) Construction::menu(out,bag,mouse,box,text);
+                else Building::menu(out,bag,atTable,mouse,box,text);
+                if (atTable) {
+                    const auto tab=Building::card(15);
+                    const auto p=tab.position;
+                    const bool top=tab.contains(mouse) && mouse.y<p.y+50;
+                    box(p.x,p.y,204,47,{83,55,31},top?cream:gold);
+                    text(construction?"[C] Workstations":"[C] Construction",p.x+14,p.y+12,17,gold);
+                    box(p.x,p.y+51,204,48,{83,55,31},tab.contains(mouse)&&!top?cream:gold);
+                    text("[T] Stone tools",p.x+14,p.y+63,17,gold);
+                }
+                return;
+            }
             if (helpOpen) { Guide::help(box,text,mouse); return; }
             text("INVENTORY",184,159,29,cream);
             text("PAUSED    [TAB / ESC] Close",759,168,16,gold);
@@ -118,9 +140,11 @@ public:
             text("Click item, then slot   Shift+click transfer   Right-click eat   Q drop   H help",185,715,17,cream);
         } else {
             Guide::hud(mouse,box,text);
+            const auto craft=Guide::shortcut(1);
+            Building::draw(out,{0,true},craft.position+sf::Vector2f{132,17},sf::Color::White,1.5f);
             box(359,801,482,91,{24,19,17,224},{122,94,63});
             const int food=bag.food();
-            text(std::string("[1-6] Select   [Q] Drop   [E] ")+(food<0 ? "No food" :
+            text(std::string("[1-6] Select   [Q] Drop   [F] ")+(food<0 ? "No food" :
                 std::string("Eat ")+Loot::names[bag.slots[food].kind]),379,866,15,cream);
         }
         sf::VertexArray icons(sf::PrimitiveType::Triangles);

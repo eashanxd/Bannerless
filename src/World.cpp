@@ -1,3 +1,5 @@
+#include "Tools.hpp"
+#include "Placement.hpp"
 #include "World.hpp"
 #include "Player.hpp"
 #include <algorithm>
@@ -118,6 +120,15 @@ World::Stats World::draw(sf::RenderWindow &window,
     }
 
 
+    sf::VertexArray ores(sf::PrimitiveType::Triangles);
+    const auto lo=Building::cell(visible.position),hi=Building::cell(visible.position+visible.size);
+    for(int y=lo.second;y<=hi.second;++y) for(int x=lo.first;x<=hi.first;++x) {
+        Building::Cell c{x,y};
+        const auto kind=deposit(c);
+        if(kind!=Loot::Count) Loot::icon(ores,kind,Building::center(c),depositScale(c));
+    }
+    if(ores.getVertexCount()) window.draw(ores,sf::RenderStates(&Loot::sheet()));
+    layout.render(window,visible);
     loot.draw(window);
     sf::Sprite sprite(vegetationTexture);
 
@@ -147,8 +158,13 @@ World::Stats World::draw(sf::RenderWindow &window,
 
     // Merge the player and nearby animals into the vegetation depth order.
     sf::Sprite bunny(rabbitTexture), deer(deerTexture);
-    struct Actor { float y; const Animal* animal; bool predator=false; };
+    struct Actor { float y; const Animal* animal; bool predator=false; const Building::Object* object=nullptr; sf::Vector2f site{}; };
     std::vector<Actor> actors{{actor.feetY(), nullptr}};
+    for (const auto& [c,object]: settlement.objects) {
+        const auto site=Building::center(c);
+        if (visible.findIntersection(Building::bounds(c)))
+            actors.push_back({site.y+24,nullptr,false,&object,site});
+    }
     if (tiger.active) actors.push_back({tiger.pos.y,nullptr,true});
     for (const auto& entry : chunks)
         for (const auto& animal : entry.second.animals) {
@@ -165,6 +181,7 @@ World::Stats World::draw(sf::RenderWindow &window,
     auto drawNext = [&]() {
         if (next->animal) next->animal->draw(window, next->animal->isDeer() ? deer : bunny);
         else if (next->predator) tiger.draw(window);
+        else if (next->object) Building::draw(window,*next->object,next->site);
         else actor.draw(window);
         ++next;
     };
@@ -225,6 +242,10 @@ void World::update(sf::Vector2f playerPosition)
             std::mt19937 rng(key);
             auto itemSeed = rng;
             loot.load(chunk.data, itemSeed(), TILE_PIXELS);
+            for(int i=0;i<Chunk::SIZE;++i) for(int j=0;j<Chunk::SIZE;++j) {
+                auto change=harvest.find({x*Chunk::SIZE+i,y*Chunk::SIZE+j});
+                if(change!=harvest.end()) applyHarvest(chunk,change->first,change->second);
+            }
             const unsigned count = 1 + rng() % 2;
             for (int attempt = 0; attempt < 24 && chunk.animals.size() < count; ++attempt) {
                 const int i = 3 + rng() % (Chunk::SIZE - 6);
@@ -290,6 +311,8 @@ void World::update(sf::Vector2f playerPosition)
 
 TileType World::terrainAt(sf::Vector2f point) const
 {
+    auto changed=harvest.find(Building::cell(point));
+    if(changed!=harvest.end() && changed->second.mined) return TileType::Dirt;
     const int x = static_cast<int>(std::floor(point.x / TILE_PIXELS));
     const int y = static_cast<int>(std::floor(point.y / TILE_PIXELS));
     const int lx = (x % Chunk::SIZE + Chunk::SIZE) % Chunk::SIZE;
@@ -314,28 +337,25 @@ Motion World::resolve(sf::FloatRect feet, sf::Vector2f delta) const
     std::vector<sf::FloatRect> nearby;
     for (const auto& item : chunks) {
         for (const auto& plant : item.second.data.getVegetation()) {
-            // Width, height and bottom padding in source sprite pixels.
-            float w = 8, h = 5, pad = 0;
-            switch (plant.getType()) {
-                case VegetationType::Bush: continue;
-                case VegetationType::Birch: w = 4; pad = 3; break;
-                case VegetationType::Pine: w = 7; pad = 1; break;
-                case VegetationType::DarkOak: w = 10; pad = 1; break;
-                case VegetationType::DeadTree: w = 6; pad = 5; break;
-                case VegetationType::CocoaTree: pad = 3; break;
-                case VegetationType::Stump: pad = 2; break;
-                case VegetationType::Oak: break;
-            }
+            if (plant.getType()==VegetationType::Bush) continue;
             const auto base = plant.getPosition() * TILE_PIXELS;
             if (std::abs(base.x - feet.position.x) > 64 + std::abs(delta.x) ||
                 std::abs(base.y - feet.position.y) > 64 + std::abs(delta.y)) continue;
-            nearby.emplace_back(base - sf::Vector2f{w/2, h+pad} * float(TILE_SCALE),
-                                sf::Vector2f{w,h} * float(TILE_SCALE));
+            nearby.push_back(Placement::trunk(plant.getType(),base,TILE_SCALE));
         }
     }
+    for (const auto& entry:settlement.objects) {
+        auto offset=Building::center(entry.first)-feet.position;
+        if (std::abs(offset.x)<64+std::abs(delta.x) && std::abs(offset.y)<64+std::abs(delta.y))
+            nearby.push_back(Building::bounds(entry.first));
+    }
+    const auto lo=Building::cell(feet.position+sf::Vector2f{std::min(0.f,delta.x),std::min(0.f,delta.y)});
+    const auto hi=Building::cell(feet.position+feet.size+sf::Vector2f{std::max(0.f,delta.x),std::max(0.f,delta.y)});
+    for(int y=lo.second;y<=hi.second;++y) for(int x=lo.first;x<=hi.first;++x)
+        if(layout.blocked({x,y})) nearby.push_back(Building::bounds({x,y}));
     return slide(feet, delta, nearby);
 }
-std::optional<sf::Vector2f> World::oakAt(sf::Vector2f cursor, sf::Vector2f feet) const
+const Vegetation* World::plantAt(sf::Vector2f cursor) const
 {
     // Match the frontmost opaque vegetation pixel, not the empty atlas corners.
     const Vegetation* front=nullptr;
@@ -353,7 +373,14 @@ std::optional<sf::Vector2f> World::oakAt(sf::Vector2f cursor, sf::Vector2f feet)
             base=p;
         }
     }
-    if (!front || front->getType()!=VegetationType::Oak ||
+    return front;
+}
+
+std::optional<sf::Vector2f> World::oakAt(sf::Vector2f cursor, sf::Vector2f feet) const {
+    const auto* front=plantAt(cursor);
+    if(!front) return std::nullopt;
+    const auto base=front->getPosition()*TILE_PIXELS;
+    if (front->getType()!=VegetationType::Oak ||
         (base-feet).lengthSquared()>84.f*84.f) return std::nullopt;
     return base;
 }
@@ -433,3 +460,105 @@ void World::drawApples(sf::RenderWindow& window) const
     window.draw(mesh,sf::RenderStates(&Loot::sheet()));
 }
 
+
+const char* World::siteError(Building::Cell c,const Player& actor,bool floor) const {
+    const auto area=Building::bounds(c);
+    if (!Placement::dry(terrainAt(Building::center(c)))) return "Water here";
+    if (settlement.objects.count(c) || layout.barriers.count(c)) return "Already built here";
+    if (loot.blocksBuilding(area,TILE_PIXELS)) return "Pick up stick or stone";
+    for (const auto& entry:chunks)
+        for (const auto& plant:entry.second.data.getVegetation())
+            if (Placement::obstructs(plant,area,TILE_PIXELS))
+                return plant.getType()==VegetationType::Bush ? "Bush here" : "Trunk here";
+    if (!floor && occupied(c,actor)) return "Tile occupied";
+    return nullptr;
+}
+bool World::occupied(Building::Cell c,const Player& actor) const {
+    const auto area=Building::bounds(c);
+    if (area.findIntersection(actor.feet())) return true;
+    auto overlaps=[&](sf::Vector2f p) {
+        return area.findIntersection(sf::FloatRect(p-sf::Vector2f{15,8},{30,8})).has_value();
+    };
+    if(tiger.active && overlaps(tiger.pos)) return true;
+    for(const auto& entry:chunks)
+        for(const auto& animal:entry.second.animals)
+            if(overlaps(animal.position())) return true;
+    return false;
+}
+void World::applyHarvest(RenderChunk& chunk,Building::Cell c,const Harvest& change) {
+    if(change.cleared) chunk.data.clearPlant(Building::center(c)/TILE_PIXELS);
+    if(!change.mined) return;
+    const int i=c.first-chunk.data.getChunkX()*Chunk::SIZE;
+    const int j=c.second-chunk.data.getChunkY()*Chunk::SIZE;
+    const int start=6*(j*Chunk::SIZE+i);
+    const int id=int(TileType::Dirt);
+    const sf::Vector2f origin{float((id%TILESET_COLUMNS)*TILE_SIZE),float((id/TILESET_COLUMNS)*TILE_SIZE)};
+    const auto offset=origin-chunk.mesh[start].texCoords;
+    for(int k=0;k<6;++k) chunk.mesh[start+k].texCoords+=offset;
+}
+
+std::string World::useTool(int kind,sf::Vector2f cursor,sf::Vector2f feet,Loot::Bag& bag) {
+    if(!Tools::equipped(kind) || bag.slots[bag.selected].kind!=kind) return "Equip a tool";
+    if(kind==Loot::StoneSpear) {
+        if(!tiger.active || (feet-tiger.pos).length()>112 ||
+           (cursor-(tiger.pos-sf::Vector2f{0,24})).length()>55) return "Spear missed";
+        const auto delta=tiger.pos-feet;
+        if((resolve({feet-sf::Vector2f{3,6},{6,6}},delta).travel-delta).length()>1)
+            return "Strike blocked";
+        return tiger.strike() ? "Tiger defeated" : "Tiger hit";
+    }
+    const bool mining=kind==Loot::StonePickaxe;
+    const bool knife=kind==Loot::StoneKnife;
+    auto c=Building::cell(cursor);
+    if(!mining) {
+        auto plant=plantAt(cursor);
+        if(!plant || (plant->getType()==VegetationType::Bush)!=knife)
+            return knife?"Aim at a bush":"Aim at a tree";
+        c=Building::cell(plant->getPosition()*TILE_PIXELS);
+    }
+    const auto p=Building::center(c);
+    if((p-feet).length()>96) return "Move closer";
+    if(layout.barriers.count(c) || layout.floors.count(c) || settlement.objects.count(c))
+        return "Site covered";
+    if(mining && !Tools::rock(terrainAt(p))) return "Aim at rocky ground";
+    const int cx=int(std::floor(p.x/CHUNK_PIXELS)),cy=int(std::floor(p.y/CHUNK_PIXELS));
+    auto chunk=chunks.find({cx,cy});
+    if(chunk==chunks.end()) return "Move closer";
+    auto& change=harvest[c];
+    auto& hits=mining?change.strikes:change.chops;
+    int needed=knife?1:mining?2:3;
+    if(hits+1<needed) {
+        ++hits;
+        return std::string(mining?"Mining ":"Chopping ")+std::to_string(hits)+"/"+std::to_string(needed);
+    }
+    // The rock and its ore must fit together before the tile is depleted.
+    auto next=bag;
+    const auto extra=mining?deposit(c):knife?Loot::Count:Loot::Wood;
+    if((extra!=Loot::Count && !next.add(extra)) ||
+       !Tools::grant(next,knife?Loot::Berries:mining?Loot::Stone:Loot::Stick,knife?1:mining?2:4))
+        return "Inventory full";
+    bag=next;
+    if(mining) change.mined=true;
+    else {change.cleared=true; oaks.erase(oakKey(p));}
+    applyHarvest(chunk->second,c,change);
+    if(extra==Loot::IronOre) return "+2 Stone, +1 Iron ore";
+    if(extra==Loot::Coal) return "+2 Stone, +1 Coal";
+    return knife?"+1 Berry":mining?"+2 Stones":"+4 Sticks, +1 Log";
+}
+
+// Stable coordinate roll, shared by the renderer and the pickaxe.
+Loot::Kind World::deposit(Building::Cell c) const {
+    if(!Tools::oreHost(terrainAt(Building::center(c)))) return Loot::Count;
+    std::uint32_t h=worldSeed ^ std::uint32_t(c.first)*0x9e3779b9u ^ std::uint32_t(c.second)*0x85ebca6bu;
+    h^=h>>16; h*=0x7feb352du; h^=h>>15; h*=0x846ca68bu; h^=h>>16;
+    const auto roll=h%100;
+    return roll<5?Loot::IronOre:roll<12?Loot::Coal:Loot::Count;
+}
+
+// Loot icons are ten world pixels wide per scale unit. Keep the center fixed.
+float World::depositScale(Building::Cell c) const {
+    const auto it=harvest.find(c);
+    if(it==harvest.end()) return 3.2f;
+    if(it->second.mined) return 0.f;
+    return it->second.strikes>0 ? 1.6f : 3.2f;
+}

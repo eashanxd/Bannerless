@@ -10,22 +10,20 @@ class CraftingUI {
     static sf::FloatRect button() { return {{515,630},{468,56}}; }
 public:
     bool active = false;
-    bool tracking = true;
-    const Crafting::Recipe& recipe() const { return Crafting::recipes[selected]; }
-    static sf::FloatRect tab() { return {{452,155},{184,43}}; }
+    static sf::FloatRect back() { return {{185,625},{279,54}}; }
     void resetMessage() { made=false; }
     void click(Loot::Bag& bag, sf::Vector2f point) {
         for (int i=0;i<int(Crafting::recipes.size());++i)
             if (row(i).contains(point)) {
                 selected=i;
-                tracking=true;
+
                 resetMessage();
                 return;
             }
         if (button().contains(point) &&
             Crafting::craft(bag,Crafting::recipes[selected])==Crafting::Status::Ready) {
             made=true;
-            tracking=false;
+
             timer.restart();
         }
     }
@@ -36,7 +34,7 @@ public:
         const sf::Color gold{242,190,97},cream{251,237,207},muted{202,181,150};
         const sf::Color green{151,211,138},red{246,134,104},edge{102,77,55};
         sf::VertexArray icons(sf::PrimitiveType::Triangles);
-        text("1. CHOOSE A RECIPE",185,222,16,gold);
+        text("1. CHOOSE A TOOL",185,222,16,gold);
         text("2. CHECK MATERIALS",515,222,16,gold);
         for (int i=0;i<int(recipes.size());++i) {
             const auto rect=row(i);
@@ -79,9 +77,11 @@ public:
         if (made && timer.getElapsedTime().asSeconds()<2.f)
             text(std::string("Crafted  +1  ")+Loot::names[r.output],515,709,18,green);
         else if (ready) text("Click Craft to add one to your inventory.",515,710,16,muted);
-        else if (status==Status::Full) text("Press C to manage your inventory.",515,710,16,muted);
-        else text("Esc to explore. Pick up materials with F.",515,710,16,muted);
-        text(tracking ? "[G] Tracking this recipe" : "[G] Track this recipe",185,710,16,gold);
+        else if (status==Status::Full) text("Close the table and free a slot.",515,710,16,muted);
+        else text("Esc to explore. Pick up materials with E.",515,710,16,muted);
+        box(185,625,279,54,{66,48,33},back().contains(mouse)?cream:gold);
+        text("[T] Back to table",225,640,18,gold);
+        text("1-6 equip   Left-click use",185,710,16,cream);
         out.draw(icons,sf::RenderStates(&Loot::sheet()));
     }
 };

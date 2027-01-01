@@ -18,6 +18,11 @@ public:
     [[nodiscard]] const std::vector<Vegetation>&
     getVegetation() const;
 
+    void clearPlant(sf::Vector2f base) {
+        for(auto it=vegetation.begin();it!=vegetation.end();++it)
+            if(it->getPosition()==base) { vegetation.erase(it); return; }
+    }
+
 private:
     std::vector<Vegetation> vegetation;
     int chunkX;

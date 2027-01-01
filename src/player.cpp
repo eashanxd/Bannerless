@@ -182,9 +182,9 @@ bool Player::nearWater(const World& world,sf::Vector2f cursor) const
            Tile(world.terrainAt(cursor)).isWater();
 }
 
-bool Player::drink(float dt,bool holding)
+bool Player::drink(float dt,bool holding,Hydration::Source source)
 {
-    return water.drink(std::clamp(dt,0.f,0.1f),alive() && still() && holding);
+    return water.drink(std::clamp(dt,0.f,0.1f),alive() && still() && holding,source);
 }
 
 void Player::eat(int slot)

@@ -55,6 +55,15 @@ public:
         }
     }
     void unload(int x,int y) { active.erase({x,y}); }
+    static bool blocksTile(const Drop& d,sf::FloatRect area) {
+        return (d.kind==Stick || d.kind==Stone) && area.contains(d.pos);
+    }
+    bool blocksBuilding(sf::FloatRect area,float tile) const {
+        const auto it=active.find(key(area.getCenter(),tile));
+        if (it==active.end()) return false;
+        return std::any_of(it->second.begin(),it->second.end(),
+            [&](const Drop& d){return blocksTile(d,area);});
+    }
     const Drop* nearest(sf::Vector2f p) const {
         const Drop* found=nullptr;
         float best=68.f*68.f;
@@ -130,11 +139,12 @@ inline const Atlas& atlas() {
                 if(p.y+1<h) add(p.x,p.y+1);
             }
         }
-        // Pack both source sheets once so world drops and UI can share one batch.
+        // Pack the source sheets once so world drops and UI can share one batch.
         sf::Image tools("assets/tilesets/crafting.png");
         auto t=tools.getSize();
-        sf::Image combined({size.x+t.x,std::max(size.y,t.y)},sf::Color::Transparent);
-        if (!combined.copy(image,{0,0}) || !combined.copy(tools,{size.x,0}))
+        sf::Image minerals("assets/tilesets/minerals.png");
+        sf::Image combined({size.x+t.x+32,std::max(size.y,t.y)},sf::Color::Transparent);
+        if (!combined.copy(image,{0,0}) || !combined.copy(tools,{size.x,0}) || !combined.copy(minerals,{size.x+t.x,0}))
             throw std::runtime_error("Could not build item atlas");
         sf::Texture result(combined);
         result.setSmooth(false);
@@ -146,14 +156,15 @@ inline const sf::Texture& sheet() { return atlas().texture;
 }
 
 inline void icon(sf::VertexArray& mesh,int kind,sf::Vector2f p,float scale) {
-    constexpr int cells[Count]={1,0,8,9,0,1,2,3,4};
+    constexpr int cells[Count]={1,0,8,9,0,1,2,3,4,0,1,2,3};
     const int cell=cells[kind];
-    const bool crafted=kind>=StoneAxe;
+    const bool mineral=kind>=IronOre;
+    const bool crafted=kind>=StoneAxe && !mineral;
     const auto& atex=atlas();
-    const auto size=crafted ? atex.tools : atex.base;
-    const int cols=crafted ? 3 : 4;
+    const auto size=mineral ? sf::Vector2u{32,32} : crafted ? atex.tools : atex.base;
+    const int cols=mineral ? 2 : crafted ? 3 : 4;
     const float w=float(size.x/cols), h=float(size.y/cols);
-    const float x=(crafted ? atex.base.x : 0)+(cell%cols)*w;
+    const float x=(mineral ? atex.base.x+atex.tools.x : crafted ? atex.base.x : 0)+(cell%cols)*w;
     const float y=(cell/cols)*h, r=5.f*scale;
     const sf::Vertex a{{p.x-r,p.y-r},sf::Color::White,{x,y}};
     const sf::Vertex b{{p.x+r,p.y-r},sf::Color::White,{x+w,y}};

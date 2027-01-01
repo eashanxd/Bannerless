@@ -12,6 +12,7 @@
 #include "Loot.hpp"
 #include "Animal.hpp"
 #include "Tiger.hpp"
+#include "Construction.hpp"
 #include "Collision.hpp"
 #include "TerrainGenerator.hpp"
 
@@ -44,6 +45,13 @@ class World
 public:
     Loot::Ground loot;
     Tiger tiger;
+    Loot::Kind deposit(Building::Cell c) const;
+    float depositScale(Building::Cell c) const;
+    std::string useTool(int kind,sf::Vector2f cursor,sf::Vector2f feet,Loot::Bag& bag);
+    Building::Settlement settlement;
+    Construction::Layout layout;
+    bool occupied(Building::Cell c,const Player& actor) const;
+    const char* siteError(Building::Cell c,const Player& actor,bool floor) const;
     struct Stats
     {
         std::size_t loaded{};
@@ -121,5 +129,10 @@ private:
     };
 
     std::unordered_map<ChunkPosition, RenderChunk, ChunkHash> chunks;
+    // Keep harvest changes separate from deterministic chunk generation.
+    struct Harvest { int chops=0, strikes=0; bool cleared=false, mined=false; };
+    std::map<Building::Cell,Harvest> harvest;
+    void applyHarvest(RenderChunk& chunk,Building::Cell cell,const Harvest& change);
+    const Vegetation* plantAt(sf::Vector2f cursor) const;
     TerrainGenerator terrainGenerator;
 };

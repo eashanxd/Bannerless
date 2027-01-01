@@ -7,12 +7,12 @@ struct Recipe {
     int sticks, stones;
     const char* description;
 };
-inline constexpr std::array<Recipe,5> recipes{{
-    {Loot::StoneAxe, 2,3,"A wedge of stone bound to a wooden haft."},
-    {Loot::StonePickaxe, 2,4,"Two pointed ends on a sturdy handle."},
-    {Loot::StoneSpear, 3,2,"A long shaft with a chipped stone point."},
-    {Loot::Campfire, 4,5,"A bundle of kindling and a ring of stones."},
-    {Loot::StoneKnife, 1,2,"A flint blade with a short wrapped grip."}
+inline constexpr std::array<Recipe,4> recipes{{
+    {Loot::StoneAxe, 2,3,"3 chops yield 4 sticks and 1 wood log."},
+    {Loot::StonePickaxe, 2,4,"Ore appears on cracked or mossy stone."},
+    {Loot::StoneSpear, 3,2,"Interrupt a pounce. Three hits defeat a tiger."},
+
+    {Loot::StoneKnife, 1,2,"Clear a bush to gather a berry."}
 }};
 enum class Status { Ready, Missing, Full };
 

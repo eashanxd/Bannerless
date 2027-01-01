@@ -12,6 +12,16 @@ struct Tiger {
     float elapsed{}, search{}, stride{};
     static constexpr float windup=.58f, flight=.36f, cooldown=1.65f;
 
+    int health=3;
+    bool strike() {
+        if(--health<=0) {
+            *this=Tiger{};
+            search=60.f;
+            return true;
+        }
+        if(state!=Recover) { enter(Recover); elapsed=cooldown-.45f; }
+        return false;
+    }
     void enter(State next) { state=next; elapsed=0; }
 
     static constexpr float tile=48.f, territory=5*tile;

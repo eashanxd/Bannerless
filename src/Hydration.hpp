@@ -5,6 +5,8 @@ class Hydration {
     double level=100, drySeconds=0, held=0;
     static constexpr double duration=2.0;
 public:
+    enum class Source { Pond, Well };
+    static constexpr int pondLoss=15, wellGain=35;
     float value() const { return static_cast<float>(level); }
     bool canSprint() const { return level>10; }
     float recovery() const { return level<=25 ? 0.5f : 1.f; }
@@ -19,12 +21,13 @@ public:
         drySeconds=std::max(0.0,drySeconds-seconds);
         return seconds*2;
     }
-    bool drink(double dt,bool validHold) {
-        if (!validHold || level>=100) { held=0; return false; }
+    bool drink(double dt,bool validHold,Source source) {
+        if (!validHold || (source==Source::Well ? level>=100 : level<=0)) { held=0; return false; }
         held+=dt;
         if (held+1e-7<duration) return false;
-        level=std::min(100.0,level+35);
-        held=drySeconds=0;
+        level=std::clamp(level+(source==Source::Well ? wellGain : -pondLoss),0.0,100.0);
+        held=0;
+        if (source==Source::Well) drySeconds=0;
         return true;
     }
 };

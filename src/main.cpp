@@ -1,3 +1,5 @@
+#include "Tools.hpp"
+#include "Interaction.hpp"
 #include <SFML/Graphics.hpp>
 
 #include "DayNightCycle.hpp"
@@ -131,9 +133,118 @@ int main()
     std::string notice;
     sf::Clock messageTime;
     InventoryUI inventory;
-    bool holdingDrink=false;
+    Tools::Strike strike;
+    int blueprint=-1, direction=0;
+    auto& layout=world.layout;
+    auto& settlement=world.settlement;
+    std::optional<Building::Cell> openTable;
+    auto closeBuilding=[&]() {
+        if (openTable) {
+            settlement.objects.at(*openTable).active=false;
+            openTable.reset();
+        }
+        inventory.toggle();
+    };
+    auto placementError=[&](Building::Cell c)->const char* {
+        if ((Building::center(c)-feet()).length()>144) return "Move closer";
+        const bool floor=blueprint>=Construction::first && blueprint<Construction::wall;
+        if (auto why=world.siteError(c,player,floor)) return why;
+        if (blueprint>=Construction::first) {
+            if (blueprint<Construction::wall && layout.floors.count(c)) return "Floor already here";
+            return Construction::needs(blueprint,bag);
+        }
+        return Building::Settlement::reason(blueprint,bag,settlement.tableNear(feet()));
+    };
+    bool holdingDrink=false, keyDrink=false;
+    std::optional<Building::Cell> drinkingWell;
+    auto nearWell=[&](Building::Cell c) {
+        auto it=settlement.objects.find(c);
+        return it!=settlement.objects.end() && it->second.id==14 &&
+               (Building::center(c)-feet()).length()<=TILE_PIXELS*1.75f;
+    };
+    auto toggleHandCrafting=[&]() {
+        blueprint=-1;
+        holdingDrink=false;
+        notice.clear();
+        if (inventory.building) closeBuilding();
+        else {
+            inventory.cancel();
+            inventory.helpOpen=false;
+            inventory.open=inventory.building=true;
+            inventory.atTable=false;
+        }
+    };
+
     auto mouseUI = [&](sf::Vector2i pixel) {
         return window.mapPixelToCoords(pixel,window.getDefaultView());
+    };
+    auto targetAt=[&](sf::Vector2f cursor) {
+        auto oak=world.oakAt(cursor,feet());
+        return Interaction::choose(feet(),cursor,settlement,layout,world.loot.nearest(feet()),
+            oak.has_value(),oak && world.oakReady(*oak),player.nearWater(world,cursor));
+    };
+    auto stopDrink=[&]() {
+        if (drinkingWell) {
+            auto it=settlement.objects.find(*drinkingWell);
+            if(it!=settlement.objects.end()) it->second.active=false;
+        }
+        drinkingWell.reset();
+        holdingDrink=keyDrink=false;
+        player.drink(0,false,Hydration::Source::Pond);
+    };
+    auto useCell=[&](Building::Cell c,bool shift) {
+        auto barrier=layout.barriers.find(c);
+        if (barrier!=layout.barriers.end() ||
+            (shift && layout.floors.count(c) && !settlement.objects.count(c))) {
+            holdingDrink=false;
+            if ((Building::center(c)-feet()).length()>144) notice="Move closer";
+            else if (shift) notice=layout.remove(c,bag)?"Materials returned":"Inventory full";
+            else if (barrier->second.id>=Construction::door) {
+                auto& gate=barrier->second;
+                if (gate.open && world.occupied(c,player)) notice="Doorway blocked";
+                else { gate.open=!gate.open; notice=gate.open?"Door opened":"Door closed"; }
+            } else notice="Shift + right-click";
+            messageTime.restart();
+            return true;
+        }
+        auto it=settlement.objects.find(c);
+        if (it!=settlement.objects.end()) {
+            holdingDrink=false;
+            if ((Building::center(c)-feet()).length()>144) notice="Move closer";
+            else if (shift && !it->second.furnace.empty()) notice="Use heat / collect";
+            else if (!shift && it->second.id==1) {
+                inventory.cancel();
+                inventory.smelter.station=&it->second;
+                inventory.open=true;
+                notice.clear();
+            }
+            else if (shift) notice=settlement.dismantle(c,bag)?"Materials returned":"Inventory full";
+            else if (it->second.id==14) {
+                if (!nearWell(c)) notice="Move closer";
+                else if (player.getThirst()>=100) notice="Fully hydrated";
+                else {
+                    drinkingWell=c;
+                    holdingDrink=true;
+                    notice.clear();
+                }
+            }
+            else if (it->second.id==0) {
+                inventory.cancel();
+                inventory.helpOpen=false;
+                openTable=c;
+                it->second.active=true;
+                inventory.open=inventory.building=inventory.atTable=true;
+                notice.clear();
+            }
+            else {
+                auto& obj=it->second;
+                obj.active=!obj.active;
+                notice=std::string(Building::plans[obj.id].name)+(obj.active?" on":" off");
+            }
+            messageTime.restart();
+            return true;
+        }
+        return false;
     };
     while (window.isOpen())
     {
@@ -142,12 +253,11 @@ int main()
             if (event->is<sf::Event::Closed>())
                 window.close();
 
-            if (event->is<sf::Event::FocusLost>()) holdingDrink=false;
+            if (event->is<sf::Event::FocusLost>()) stopDrink();
+            if (const auto* up=event->getIf<sf::Event::KeyReleased>())
+                if (up->code==sf::Keyboard::Key::E && keyDrink) stopDrink();
             if (const auto* up=event->getIf<sf::Event::MouseButtonReleased>()) {
-                if (up->button==sf::Mouse::Button::Right) {
-                    holdingDrink=false;
-                    player.drink(0,false);
-                }
+                if (up->button==sf::Mouse::Button::Right && !keyDrink) stopDrink();
             }
             if (player.alive()) {
                 if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
@@ -155,11 +265,88 @@ int main()
                                        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);
                     const auto point=mouseUI(click->position);
                     const bool menuWasOpen=inventory.open;
+                    const bool right=click->button==sf::Mouse::Button::Right;
+                    const bool left=click->button==sf::Mouse::Button::Left;
+                    if (right) stopDrink();
+                    const auto c=Building::cell(window.mapPixelToCoords(click->position,camera));
+                    if (inventory.smelter.station) {
+                        if(left && FurnaceUI::close().contains(point)) inventory.toggle();
+                        else if(left) inventory.smelter.click(bag,point);
+                        continue;
+                    }
+                    if (inventory.building) {
+                        if(inventory.tools.active) {
+                            if(left && CraftingUI::back().contains(point)) inventory.tools.active=false;
+                            else if(left) inventory.tools.click(bag,point);
+                            continue;
+                        }
+                        if (left && inventory.atTable && Building::card(15).contains(point)) {
+                            if(point.y>=Building::card(15).position.y+50) {
+                                inventory.tools.active=true;
+                                inventory.tools.resetMessage();
+                                continue;
+                            }
+                            inventory.construction=!inventory.construction;
+                            continue;
+                        }
+                        int id=inventory.construction ? Construction::hit(point) : Building::hit(point,inventory.atTable);
+                        if (left && id>=0) {
+                            if (auto why=inventory.construction ? Construction::needs(id,bag) : Building::Settlement::reason(id,bag,inventory.atTable)) {
+                                notice=why;
+                                closeBuilding();
+                            } else {
+                                blueprint=id;
+                                direction=0;
+                                closeBuilding();
+                                notice=id>=Construction::door?"R rotates door":"Left-click to place";
+                            }
+                            messageTime.restart();
+                        }
+                        continue;
+                    }
+                    // Handle HUD clicks before placement, harvesting or drinking.
+                    if (!menuWasOpen && (Guide::shortcut(0).contains(point) ||
+                        Guide::shortcut(1).contains(point) || Guide::shortcut(2).contains(point))) {
+                        if (left) {
+                            blueprint=-1;
+                            holdingDrink=false;
+                            if (Guide::shortcut(1).contains(point)) toggleHandCrafting();
+                            else inventory.click(player,point,click->button,shift);
+                        }
+                        continue;
+                    }
+                    if (!menuWasOpen && blueprint>=0) {
+                        if (right) { blueprint=-1; notice.clear(); }
+                        else if (left) {
+                            if (auto why=placementError(c)) notice=why;
+                            else if (blueprint>=Construction::first) {
+                                if (layout.place(c,{blueprint,direction},bag))
+                                    notice=Construction::recipes[blueprint-Construction::first].name;
+                            }
+                            else if (settlement.build(c,blueprint,bag,feet())) {
+                                notice=std::string("Built ")+Building::plans[blueprint].name;
+                                blueprint=-1;
+                            }
+                            messageTime.restart();
+                        }
+                        continue;
+                    }
+                    if (!menuWasOpen && right) {
+                        if (useCell(c,shift)) continue;
+                    }
                     if (click->button==sf::Mouse::Button::Right && !menuWasOpen)
                         holdingDrink=player.nearWater(world,window.mapPixelToCoords(click->position,camera));
                     inventory.click(player,point,click->button,shift);
                     if (!menuWasOpen && !inventory.open && click->button==sf::Mouse::Button::Left) {
-                        if (world.hitOak(window.mapPixelToCoords(click->position,camera),feet())) {
+                        const int tool=bag.slots[bag.selected].kind;
+                        if(Tools::equipped(tool)) {
+                            if(strike.remaining>0) continue;
+                            stopDrink();
+                            const auto cursor=window.mapPixelToCoords(click->position,camera);
+                            strike.start(tool,cursor-feet());
+                            notice=world.useTool(tool,cursor,feet(),bag);
+                            messageTime.restart();
+                        } else if (world.hitOak(window.mapPixelToCoords(click->position,camera),feet())) {
                             notice="Apple falling!";
                             messageTime.restart();
                         }
@@ -170,8 +357,37 @@ int main()
                     event->getIf<sf::Event::KeyPressed>())
             {
                 using Key = sf::Keyboard::Key;
+                if(inventory.smelter.station) {
+                    if(key->code==Key::E || key->code==Key::Escape || key->code==Key::Tab)
+                        inventory.toggle();
+                    continue;
+                }
+                if (inventory.atTable && key->code==Key::E) {
+                    closeBuilding();
+                    continue;
+                }
+                if (player.alive() && key->code==Key::B) {
+                    toggleHandCrafting();
+                    continue;
+                }
+                if (inventory.atTable && key->code==Key::T) {
+                    inventory.tools.active=!inventory.tools.active;
+                    inventory.tools.resetMessage();
+                    continue;
+                }
+                if (!inventory.tools.active && inventory.building && inventory.atTable && key->code==Key::C)
+                    inventory.construction=!inventory.construction;
+                if (inventory.building && key->code!=Key::Escape) continue;
+                if (player.alive() && blueprint>=Construction::door && key->code==Key::R) {
+                    direction=(direction+1)%4;
+                    continue;
+                }
+                if (key->code==Key::Tab || key->code==Key::H) blueprint=-1;
                 if (key->code == Key::Escape) {
-                    if (inventory.open) inventory.toggle();
+                    blueprint=-1;
+                    notice.clear();
+                    if (inventory.building) closeBuilding();
+                    else if (inventory.open) inventory.toggle();
                     continue;
                 }
                 if (player.alive() && !inventory.open && key->code == Key::M) {
@@ -193,7 +409,7 @@ int main()
                     const Key keys[] = {Key::Num1,Key::Num2,Key::Num3,Key::Num4,Key::Num5,Key::Num6};
                     for (int i=0; i<Loot::Bag::bar; ++i)
                         if (key->code == keys[i]) { bag.selected=i; inventory.cancel(); }
-                    if (!inventory.open && key->code == Key::E) {
+                    if (!inventory.open && key->code == Key::F) {
                         if (bag.food()<0) {
                             notice="No food";
                             messageTime.restart();
@@ -202,16 +418,24 @@ int main()
                             messageTime.restart();
                         } else player.eat();
                     }
-                    if (!inventory.open && key->code == Key::F) {
-                        if (const auto* item=world.loot.nearest(feet())) {
-                            const int kind=item->kind;
+                    if (!inventory.open && blueprint<0 && key->code==Key::E) {
+                        stopDrink();
+                        const auto cursor=window.mapPixelToCoords(sf::Mouse::getPosition(window),camera);
+                        const auto target=targetAt(cursor);
+                        if (target.kind==Interaction::Pickup) {
+                            auto kind=world.loot.nearest(feet())->kind;
                             notice=world.loot.take(bag,feet(),TILE_PIXELS)
                                 ? std::string("+1 ")+Loot::names[kind] : "Inventory full";
-                            messageTime.restart();
-                        } else {
-                            notice="Move closer to an item";
-                            messageTime.restart();
-                        }
+                        } else if (target.kind==Interaction::Oak) {
+                            notice=world.hitOak(cursor,feet())?"Apple falling!":"";
+                        } else if (target.kind==Interaction::Pond) {
+                            holdingDrink=true;
+                            notice.clear();
+                        } else if (target.kind!=Interaction::None) useCell(target.cell,false);
+                        else notice="Nothing in reach";
+                        keyDrink=holdingDrink;
+                        messageTime.restart();
+                        continue;
                     }
                     if (key->code == Key::Q) {
                         const int slot=inventory.dropSlot(bag,mouseUI(sf::Mouse::getPosition(window)));
@@ -247,6 +471,12 @@ int main()
 
         // here we will check for deltatime
         const float deltatime = clock.restart().asSeconds();
+        for(auto& entry:settlement.objects) {
+            auto& obj=entry.second;
+            if(obj.id!=1) continue;
+            obj.furnace.tick(deltatime);
+            obj.active=obj.furnace.busy();
+        }
 
 
         if (!window.isOpen())
@@ -257,6 +487,7 @@ int main()
                               sf::Keyboard::isKeyPressed(sf::Keyboard::Key::F4);
         if (!inventory.open) {
             cycle.update(deltatime * (fastTime ? 60.f : 1.f));
+            strike.remaining=std::max(0.f,strike.remaining-deltatime);
             player.update(deltatime, world);
             world.update(player.getPosition());
             world.updateWildlife(deltatime, player);
@@ -290,15 +521,30 @@ int main()
         const sf::Vector2f mouseWorld =
             window.mapPixelToCoords(mousePixel);
 
-        const bool waterTarget=!inventory.open && window.hasFocus() &&
-                               player.nearWater(world,mouseWorld);
-        if (!waterTarget || !player.still() ||
-            !sf::Mouse::isButtonPressed(sf::Mouse::Button::Right)) holdingDrink=false;
+        const auto target=player.alive() && !inventory.open && blueprint<0
+            ? targetAt(mouseWorld) : Interaction::Target{};
+        const auto aimedCell=keyDrink && drinkingWell ? *drinkingWell :
+            (!holdingDrink && target.kind==Interaction::Well ? target.cell : Building::cell(mouseWorld));
+        const bool well=nearWell(aimedCell);
+        const bool waterTarget=player.alive() && !inventory.open && blueprint<0 && window.hasFocus() &&
+            (well ? player.getThirst()<100 : player.getThirst()>0 && player.nearWater(world,mouseWorld));
+        // Never transfer a partially completed drink between a pond and a well.
+        if (!waterTarget || !player.still() || well!=drinkingWell.has_value() ||
+            (drinkingWell && aimedCell!=*drinkingWell) ||
+            !(keyDrink ? sf::Keyboard::isKeyPressed(sf::Keyboard::Key::E) :
+              sf::Mouse::isButtonPressed(sf::Mouse::Button::Right))) holdingDrink=false;
         const float beforeDrink=player.getThirst();
-        const bool drank=player.drink(deltatime,holdingDrink);
+        const bool drank=player.drink(deltatime,holdingDrink,
+            well ? Hydration::Source::Well : Hydration::Source::Pond);
+        if (drinkingWell) {
+            auto it=settlement.objects.find(*drinkingWell);
+            if (it!=settlement.objects.end()) it->second.active=holdingDrink && !drank;
+            if (!holdingDrink || drank) drinkingWell.reset();
+        }
         if (drank) {
             holdingDrink=false;
-            notice="Thirst +"+std::to_string(int(std::round(player.getThirst()-beforeDrink)));
+            int amount=int(std::round(std::abs(player.getThirst()-beforeDrink)));
+            notice=std::string(well?"Hydration +":"Hydration -")+std::to_string(amount);
             messageTime.restart();
         }
 
@@ -315,6 +561,7 @@ int main()
         window.clear();
 
         const auto stats = world.draw(window, player);
+        if(player.alive()) strike.draw(window,feet());
         ++frames;
 
         // Tint the world in screen coordinates, leaving the cursor and UI clear.
@@ -324,9 +571,20 @@ int main()
         if (player.isHidden())
             window.draw(hiddenLabel);
         window.setView(camera);
-        const auto aimOak = player.alive() && !inventory.open
+        const auto aimOak = blueprint<0 && player.alive() && !inventory.open
             ? world.oakAt(mouseWorld,feet()) : std::nullopt;
-        if (!inventory.open && !aimOak) window.draw(tileSelector);
+        if (!player.alive()) blueprint=-1;
+        if (blueprint>=0 && !inventory.open) {
+            auto c=Building::cell(mouseWorld);
+            const bool valid=!placementError(c);
+            const auto tint=valid?sf::Color{115,255,120,210}:sf::Color{255,85,65,200};
+            tileSelector.setOutlineColor(tint);
+            window.draw(tileSelector);
+            if (blueprint>=Construction::first)
+                Construction::draw(window,{blueprint,direction},Building::center(c),layout.mask(c),tint);
+            else Building::draw(window,{blueprint},Building::center(c),tint);
+            tileSelector.setOutlineColor(sf::Color::White);
+        } else if (!inventory.open && !aimOak) window.draw(tileSelector);
 
         if (timer.getElapsedTime().asSeconds() >= 0.5f)
         {
@@ -423,23 +681,18 @@ int main()
         const auto waterColor=thirst<=10 ? sf::Color{244,75,70} :
                               thirst<=25 ? sf::Color{255,160,63} : sf::Color{84,188,249};
         drawMeter(89.f,thirst/100.f,waterColor,thirst<=0 ? "Dehydrated" : "Thirst");
-        if (waterTarget && !drank && !aimOak && thirst<100.f)
-            waterPrompt(window,font,player.drinkProgress(),player.still());
+        if (waterTarget && !drank && (holdingDrink || target.drink()))
+            waterPrompt(window,font,player.drinkProgress(),player.still(),well);
         drawMeter(115.f, staminaRatio, player.isExhausted() ? sf::Color{220, 70, 70}
                                                           : sf::Color{76, 209, 137},
                   player.isExhausted() ? "Exhausted" : "Stamina");
         if (player.alive()) {
             if (!inventory.open) {
-                if (aimOak) {
-                    label.setString(world.oakReady(*aimOak) ? "hit the oak" : "no apples yet");
+                if (!target.hint.empty() && !holdingDrink) {
+                    label.setString((target.hint=="No apples yet"?"":"[E] ")+target.hint);
                     const auto bounds=label.getLocalBounds();
                     label.setPosition(window.getDefaultView().getCenter()+
-                                      sf::Vector2f{-bounds.size.x/2.f-bounds.position.x,78.f});
-                    window.draw(label);
-                }
-                if (const auto* item=world.loot.nearest(feet())) {
-                    label.setString(std::string("[F] Pick up ")+Loot::names[item->kind]);
-                    label.setPosition(window.getDefaultView().getCenter()+sf::Vector2f{-84,50});
+                        sf::Vector2f{-bounds.size.x/2.f-bounds.position.x,78.f});
                     window.draw(label);
                 }
             }
